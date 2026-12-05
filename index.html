@@ -2232,7 +2232,6 @@ const ITCore = (() => {
     if (/[぀-ヿ]/.test(sample)) return 'ja-JP';
     if (/[가-힯]/.test(sample)) return 'ko-KR';
     if (/\p{Script=Han}/u.test(sample)) return SIMPLIFIED_ONLY.test(sample) ? 'zh-CN' : 'zh-TW';
-    if (/\p{Script=Arabic}/u.test(sample)) return 'ar-EG';
     return null;
   }
   function paintTextPair(from, to) {
