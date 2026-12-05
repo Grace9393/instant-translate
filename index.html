@@ -1,0 +1,2356 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>即時翻譯</title>
+<style id="it-style">
+/* A bilingual road sign. The page is asphalt, the caption is the sign plate:
+   translation large on top, the original small beneath, as on a Taiwan
+   highway sign. Lane-marking yellow means "still being heard". */
+:root {
+  --asphalt: #2B2E31;
+  --asphalt-deep: #1F2224;
+  --asphalt-lift: #383C40;
+  --paint: #F4F5EF;
+  --paint-dim: #BFC3BC;
+  --paint-faint: #8B9196;
+  --lane: #F3C431;
+  --sign: #0B6B3D;
+  --sign-shade: #08552F;
+  --signal: #E0553E;
+  --line: rgba(244, 245, 239, .14);
+  --ui: "Bahnschrift", "DIN Alternate", "Microsoft JhengHei UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", "Heiti TC", sans-serif;
+  --cap-font: "Bahnschrift", "DIN Alternate", "Microsoft JhengHei UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif;
+  --cap-size: 46px;
+}
+html[data-plate="blue"] { --sign: #17508F; --sign-shade: #113E70; }
+html[data-plate="black"] { --sign: #141618; --sign-shade: #0C0E0F; }
+html[data-capfont="ming"] { --cap-font: "Bahnschrift", "PMingLiU", "MingLiU", "Songti TC", "Noto Serif TC", serif; }
+html[data-capfont="kai"] { --cap-font: "Bahnschrift", "DFKai-SB", "BiauKai", "Kaiti TC", "KaiTi", serif; }
+html[data-capsize="s"] { --cap-size: 32px; }
+html[data-capsize="l"] { --cap-size: 60px; }
+html[data-capsize="xl"] { --cap-size: 78px; }
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--asphalt); color: var(--paint);
+  font: 15px/1.5 var(--ui); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+}
+button, select, textarea, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--lane); outline-offset: 2px; }
+[hidden] { display: none !important; }
+svg.ic { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
+.app { height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
+.app > * { flex: none; }
+.app > .stage { flex: 1; }
+
+/* top bar */
+.bar { display: flex; align-items: center; gap: 22px; padding: 12px 22px 0; }
+.brand { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 18px; font-weight: 700; letter-spacing: .04em; white-space: nowrap; }
+.brand-mark { width: 26px; height: 18px; border-radius: 4px; background: var(--sign); box-shadow: inset 0 0 0 2px var(--sign), inset 0 0 0 3.5px var(--paint); }
+.sources { display: flex; gap: 2px; margin-right: auto; }
+.src {
+  display: flex; align-items: center; gap: 7px; padding: 9px 14px 11px; background: none; border: 0;
+  color: var(--paint-dim); border-bottom: 3px solid transparent; white-space: nowrap;
+}
+.src:hover { color: var(--paint); }
+.src[aria-selected="true"] { color: var(--paint); border-bottom-color: var(--paint); font-weight: 600; }
+.tools { display: flex; gap: 4px; }
+.tool { display: flex; align-items: center; gap: 6px; padding: 7px 10px; background: none; border: 0; border-radius: 8px; color: var(--paint-dim); white-space: nowrap; }
+.tool:hover { color: var(--paint); background: var(--asphalt-lift); }
+
+/* language pair and the one action */
+.route { display: flex; align-items: flex-end; gap: 14px; padding: 16px 22px 16px; flex-wrap: wrap; }
+.pick { display: grid; gap: 4px; font-size: 13px; color: var(--paint-faint); }
+.pick select, .field select {
+  appearance: none; min-width: 190px; padding: 9px 36px 9px 12px; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--asphalt-lift) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23F4F5EF' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 12px center / 11px;
+  color: var(--paint); font-size: 15px;
+}
+.pick select:hover, .field select:hover { border-color: rgba(244, 245, 239, .34); }
+option { background: var(--asphalt-deep); color: var(--paint); }
+.route-arrow { display: flex; align-items: center; height: 42px; color: var(--paint-faint); }
+.route-arrow svg.ic { width: 22px; height: 22px; stroke-width: 2.4; }
+.route-go { display: flex; gap: 10px; margin-left: auto; align-items: center; }
+.go {
+  display: inline-flex; align-items: center; gap: 9px; padding: 10px 20px 10px 16px; border: 0; border-radius: 999px;
+  background: var(--lane); color: #23201A; font-weight: 700; font-size: 16px; white-space: nowrap;
+}
+.go:hover { background: #F8D25A; }
+.go:disabled { background: var(--asphalt-lift); color: var(--paint-faint); cursor: default; }
+.go svg.ic { fill: currentColor; stroke: none; }
+.app:not([data-phase="idle"]) .go { background: transparent; color: var(--paint); box-shadow: inset 0 0 0 2px var(--paint); }
+.app:not([data-phase="idle"]) .go svg.ic { color: var(--signal); }
+.app:not([data-phase="idle"]) .go:hover { background: var(--asphalt-lift); }
+.go.small { padding: 8px 18px; font-size: 15px; }
+.ghost { display: inline-flex; align-items: center; gap: 7px; padding: 9px 14px; border-radius: 999px; background: none; border: 1px solid var(--line); color: var(--paint); white-space: nowrap; }
+.ghost:hover { border-color: var(--paint-dim); }
+.ghost[aria-pressed="true"] { background: var(--paint); color: var(--asphalt-deep); border-color: var(--paint); }
+
+/* the lane line: painted white at rest, running yellow dashes while it listens */
+.lane { height: 3px; margin: 0 22px; background: var(--line); border-radius: 2px; }
+.app[data-phase="listening"] .lane, .app[data-phase="starting"] .lane, .app[data-phase="restarting"] .lane {
+  background: repeating-linear-gradient(90deg, var(--lane) 0 30px, transparent 30px 60px); background-size: 60px 100%;
+}
+.app[data-phase="listening"] .lane { animation: lane 1.2s linear infinite; }
+.app[data-phase="restarting"] .lane, .app[data-phase="starting"] .lane { opacity: .45; }
+@keyframes lane { to { background-position-x: -60px; } }
+
+.notice { display: flex; align-items: center; gap: 12px; margin: 12px 22px 0; padding: 9px 10px 9px 14px; border-radius: 8px; background: var(--asphalt-lift); border-left: 4px solid var(--lane); }
+.notice[data-kind="info"] { border-left-color: var(--paint-dim); }
+.notice p { margin: 0; flex: 1; }
+.notice-act { border: 0; border-radius: 6px; padding: 6px 12px; background: var(--paint); color: var(--asphalt-deep); font-weight: 600; white-space: nowrap; }
+.icon-btn { display: inline-grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 8px; background: none; color: var(--paint-dim); }
+.icon-btn:hover { color: var(--paint); background: var(--asphalt-lift); }
+.link { background: none; border: 0; padding: 0; color: var(--paint); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--paint-faint); }
+.link:hover { text-decoration-color: var(--paint); }
+
+/* stage */
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 30%); gap: 0 22px; padding: 18px 22px 22px; min-height: 0; }
+.app[data-source="text"] .stage { grid-template-columns: minmax(0, 1fr); }
+.app[data-source="text"] .log { display: none; }
+.primary { display: flex; flex-direction: column; gap: 14px; min-width: 0; min-height: 0; }
+.plate-slot { flex: 1; min-height: 0; display: flex; }
+
+/* the sign */
+.plate {
+  position: relative; flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column;
+  background: var(--sign); border-radius: 20px; padding: 16px;
+  box-shadow: 0 22px 40px -26px rgba(0, 0, 0, .8);
+}
+.plate::before { content: ""; position: absolute; inset: 8px; border: 3px solid var(--paint); border-radius: 13px; pointer-events: none; }
+.plate-head { position: relative; display: flex; align-items: center; gap: 14px; padding: 10px 14px 0; min-height: 44px; }
+.shield { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 2px; border-radius: 6px; background: var(--paint); color: var(--sign-shade); font-weight: 700; font-size: 15px; letter-spacing: .03em; white-space: nowrap; }
+.shield svg.ic { width: 15px; height: 15px; stroke-width: 2.6; }
+.plate-engine { font-size: 13px; color: rgba(244, 245, 239, .78); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plate-status { margin-left: auto; display: inline-flex; align-items: center; gap: 9px; font-size: 14px; white-space: nowrap; }
+.meter { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; }
+.meter i { width: 3px; border-radius: 1px; background: rgba(244, 245, 239, .28); }
+.meter i:nth-child(1) { height: 5px; } .meter i:nth-child(2) { height: 8px; } .meter i:nth-child(3) { height: 11px; } .meter i:nth-child(4) { height: 14px; } .meter i:nth-child(5) { height: 11px; }
+.meter[data-level="1"] i:nth-child(-n+1), .meter[data-level="2"] i:nth-child(-n+2), .meter[data-level="3"] i:nth-child(-n+3),
+.meter[data-level="4"] i:nth-child(-n+4), .meter[data-level="5"] i { background: var(--paint); }
+.plate-body { position: relative; flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: calc(var(--cap-size) * .34); padding: 8px 26px 22px; }
+.cap { flex: none; }
+.cap-zh { margin: 0; font-family: var(--cap-font); font-size: var(--cap-size); line-height: 1.26; font-weight: 700; letter-spacing: .01em; overflow-wrap: anywhere; text-wrap: pretty; }
+.cap-src { margin: calc(var(--cap-size) * .14) 0 0; font-size: max(15px, calc(var(--cap-size) * .4)); line-height: 1.32; font-stretch: 92%; color: rgba(244, 245, 239, .84); overflow-wrap: anywhere; }
+.cap.past { opacity: .5; }
+.cap.past .cap-zh { font-size: calc(var(--cap-size) * .6); font-weight: 600; }
+.cap.past .cap-src { font-size: max(13px, calc(var(--cap-size) * .3)); }
+.cap.live .cap-zh::after, .cap.live.bare .cap-src::after { content: ""; display: inline-block; width: .55em; height: .11em; margin-left: .18em; background: var(--lane); border-radius: 1px; }
+.cap.rescued .cap-src::before { content: "≈ "; color: var(--lane); }
+.plate[data-showsrc="0"] .cap:not(.bare) .cap-src { display: none; }
+.invite { margin: auto 0; padding: 0 4px 10px; max-width: 46rem; }
+.invite h2 { margin: 0 0 .4em; font-family: var(--cap-font); font-size: clamp(24px, 3.1vw, 40px); line-height: 1.28; font-weight: 700; word-break: keep-all; overflow-wrap: anywhere; }
+.invite p { margin: 0; max-width: 34em; font-size: 16px; color: rgba(244, 245, 239, .86); }
+.plate-away { flex: 1; margin: 0; display: grid; place-content: center; gap: 12px; justify-items: center; text-align: center; border: 1px dashed var(--line); border-radius: 20px; color: var(--paint-dim); padding: 24px; }
+
+/* floating window: nothing but the sign */
+body.floating { overflow: hidden; background: var(--sign); }
+body.floating .plate { height: 100vh; border-radius: 0; padding: 10px; box-shadow: none; }
+body.floating .plate::before { inset: 5px; border-radius: 9px; }
+body.floating .plate-head { padding-top: 6px; min-height: 34px; }
+body.floating .plate-body { padding: 4px 18px 14px; }
+body.floating .cap-zh { font-size: clamp(20px, 9.5vh + 1.2vw, var(--cap-size)); }
+body.floating .cap-src { font-size: clamp(13px, 4vh + .5vw, 22px); }
+body.floating .cap.past .cap-zh { font-size: clamp(15px, 6vh + .8vw, calc(var(--cap-size) * .6)); }
+
+/* file source */
+.media { flex: none; }
+.drop { display: grid; gap: 4px; padding: 20px 22px; border: 2px dashed rgba(244, 245, 239, .3); border-radius: 14px; }
+.drop.over { border-color: var(--lane); background: rgba(243, 196, 49, .06); }
+.drop-title { margin: 0; font-size: 18px; font-weight: 600; }
+.drop-sub { margin: 0; color: var(--paint-dim); }
+.player { display: grid; gap: 8px; }
+.player video { width: 100%; max-height: 34vh; background: #000; border-radius: 10px; display: block; }
+.player.audio-only video { display: none; }
+.player-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.player-bar input[type="range"] { flex: 1; min-width: 120px; accent-color: var(--lane); }
+.player-time { font-variant-numeric: tabular-nums; color: var(--paint-dim); font-size: 14px; }
+.player-name { margin: 0; color: var(--paint-faint); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.check { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.check input { width: 17px; height: 17px; accent-color: var(--lane); margin: 0; }
+
+/* text mode */
+.textpane { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
+.text-in { display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--asphalt-deep); }
+.text-in textarea { flex: 1; min-height: 0; resize: none; border: 0; background: none; padding: 20px 22px; font-size: 19px; line-height: 1.6; outline: none; border-radius: 16px 16px 0 0; }
+.text-in textarea::placeholder { color: var(--paint-faint); }
+.text-in:focus-within { border-color: var(--paint-dim); }
+.text-bar { display: flex; justify-content: space-between; align-items: center; padding: 8px 18px 12px 22px; color: var(--paint-faint); font-size: 13px; }
+.text-out { position: relative; flex: 1; min-height: 0; overflow: auto; padding: 10px 26px 24px; font-family: var(--cap-font); font-size: 24px; line-height: 1.55; font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; }
+.text-out:empty::before { content: attr(data-empty); color: rgba(244, 245, 239, .6); font-weight: 400; }
+.plate-btn { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; border: 1.5px solid var(--paint); background: none; color: var(--paint); font-size: 14px; }
+.plate-btn:hover { background: var(--paint); color: var(--sign-shade); }
+
+/* transcript */
+.log { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-left: 1px solid var(--line); padding-left: 22px; }
+.log-head { display: flex; align-items: center; justify-content: space-between; padding-bottom: 6px; }
+.log-head h2 { margin: 0; font-size: 15px; font-weight: 600; color: var(--paint-dim); }
+.log-tools { display: flex; gap: 2px; position: relative; }
+.log-list { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--asphalt-lift) transparent; padding-right: 6px; }
+.log-empty { order: -1; margin: 0; padding: 10px 0 14px; color: var(--paint-faint); }
+.log-head { order: -2; }
+.row { display: grid; grid-template-columns: 4.6em minmax(0, 1fr) auto; gap: 0 10px; padding: 10px 0; border-top: 1px solid var(--line); align-items: start; }
+.row time { padding-top: 3px; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--paint-faint); }
+.row-zh { margin: 0; font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
+.row-src { margin: 2px 0 0; font-size: 13.5px; line-height: 1.4; color: var(--paint-dim); overflow-wrap: anywhere; }
+.row.rescued .row-src::before { content: "≈ "; color: var(--lane); }
+.row.waiting .row-zh { color: var(--paint-faint); }
+.row .icon-btn { width: 28px; height: 28px; opacity: 0; }
+.row:hover .icon-btn, .row .icon-btn:focus-visible { opacity: 1; }
+.row .icon-btn svg.ic { width: 15px; height: 15px; }
+.menu { position: absolute; right: 0; top: 38px; z-index: 5; min-width: 250px; padding: 6px; border-radius: 10px; background: var(--asphalt-deep); border: 1px solid var(--line); box-shadow: 0 18px 30px -12px rgba(0, 0, 0, .7); display: grid; }
+.menu button { text-align: left; padding: 9px 10px; border: 0; border-radius: 6px; background: none; }
+.menu button:hover, .menu button:focus-visible { background: var(--asphalt-lift); }
+
+/* sheets */
+dialog.sheet { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--asphalt-deep); color: var(--paint); }
+dialog.sheet::backdrop { background: rgba(10, 11, 12, .62); }
+.sheet-in { display: flex; flex-direction: column; gap: 14px; padding: 22px 24px 20px; max-height: calc(100vh - 50px); overflow-y: auto; }
+.sheet-in h2 { margin: 0; font-size: 20px; }
+.sheet-in h3 { margin: 10px 0 0; font-size: 14px; font-weight: 600; color: var(--paint-faint); }
+.sheet-lead { margin: -6px 0 0; color: var(--paint-dim); }
+.sheet-in textarea { min-height: 220px; resize: vertical; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--asphalt); font-size: 15px; line-height: 1.6; }
+.sheet-foot { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding-top: 4px; }
+.grow { flex: 1; }
+.field { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 6px 14px; align-items: center; }
+.field > span:first-child { color: var(--paint-dim); }
+.field .hint { grid-column: 2; margin: -2px 0 0; font-size: 13px; color: var(--paint-faint); }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.seg button { padding: 6px 13px; border-radius: 999px; border: 1px solid var(--line); background: none; }
+.seg button[aria-pressed="true"] { background: var(--paint); color: var(--asphalt-deep); border-color: var(--paint); font-weight: 600; }
+.seg button .chip { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; box-shadow: inset 0 0 0 1.5px var(--paint); }
+.status-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; grid-column: 2; font-size: 13.5px; color: var(--paint-dim); }
+.status-line button { padding: 4px 11px; border-radius: 999px; border: 1px solid var(--paint-dim); background: none; font-size: 13px; }
+.help-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.help-list b { display: block; }
+.help-list span { color: var(--paint-dim); }
+
+@media (max-width: 920px) {
+  .bar { flex-wrap: wrap; gap: 6px 14px; padding: 10px 14px 0; }
+  .sources { order: 3; width: 100%; overflow-x: auto; }
+  .tool span { display: none; }
+  .route { padding: 12px 14px; gap: 10px; }
+  .pick select { min-width: 150px; }
+  .route-go { width: 100%; margin-left: 0; }
+  .lane, .notice { margin-left: 14px; margin-right: 14px; }
+  .stage { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(46vh, 1fr) minmax(0, 1fr); gap: 16px 0; padding: 14px; overflow-y: auto; }
+  .log { border-left: 0; padding-left: 0; }
+  .textpane { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
+  :root { --cap-size: 34px; }
+}
+@media (prefers-reduced-motion: reduce) { .app[data-phase="listening"] .lane { animation: none; } }
+</style>
+</head>
+<body>
+<div class="app" id="app" data-phase="idle" data-source="system">
+  <header class="bar">
+    <h1 class="brand"><span class="brand-mark" aria-hidden="true"></span><span data-t="appName">即時翻譯</span></h1>
+    <div class="sources" id="sources" role="tablist">
+      <button class="src" role="tab" data-source="system" data-icon="speaker"><span data-t="src.system"></span></button>
+      <button class="src" role="tab" data-source="mic" data-icon="mic"><span data-t="src.mic"></span></button>
+      <button class="src" role="tab" data-source="file" data-icon="film"><span data-t="src.file"></span></button>
+      <button class="src" role="tab" data-source="text" data-icon="text"><span data-t="src.text"></span></button>
+    </div>
+    <div class="tools">
+      <button class="tool" id="btnGlossary" data-t-label="glossary" data-icon="book"><span data-t="glossary"></span></button>
+      <button class="tool" id="btnSettings" data-t-label="settings" data-icon="sliders"><span data-t="settings"></span></button>
+      <button class="tool" id="btnHelp" data-t-label="help" data-icon="help"><span data-t="help"></span></button>
+    </div>
+  </header>
+
+  <div class="route">
+    <label class="pick"><span id="lblFrom"></span><select id="selFrom"></select></label>
+    <span class="route-arrow" data-icon="arrow" aria-hidden="true"></span>
+    <label class="pick"><span data-t="to"></span><select id="selTo"></select></label>
+    <div class="route-go">
+      <button class="ghost" id="btnFloat" data-icon="float" aria-pressed="false"><span id="btnFloatLabel"></span></button>
+      <button class="go" id="btnGo"><span id="btnGoIcon" aria-hidden="true"></span><span id="btnGoLabel"></span></button>
+    </div>
+  </div>
+  <div class="lane" aria-hidden="true"></div>
+
+  <div class="notice" id="notice" role="status" aria-live="polite" hidden>
+    <p id="noticeText"></p>
+    <button class="notice-act" id="noticeAct" hidden></button>
+    <button class="icon-btn" id="noticeClose" data-icon="close" data-t-label="close"></button>
+  </div>
+
+  <main class="stage">
+    <div class="primary">
+      <div class="media" id="media" hidden>
+        <div class="drop" id="drop">
+          <p class="drop-title" data-t="drop.title"></p>
+          <p class="drop-sub"><button class="link" id="btnPick" data-t="drop.pick"></button><span data-t="drop.note"></span></p>
+          <input type="file" id="filePick" accept="audio/*,video/*,.mkv,.m4a,.mp3,.wav,.mp4,.webm,.ogg,.mov" hidden>
+        </div>
+        <div class="player" id="player" hidden>
+          <video id="mediaEl" playsinline preload="metadata"></video>
+          <div class="player-bar">
+            <button class="icon-btn" id="btnPlay" data-t-label="player.play"></button>
+            <input type="range" id="seek" min="0" max="1000" value="0" step="1">
+            <span class="player-time" id="playerTime">0:00 / 0:00</span>
+            <label class="check" id="lblAudible"><input type="checkbox" id="chkAudible"><span data-t="player.audible"></span></label>
+            <button class="link" id="btnOtherFile" data-t="player.other"></button>
+          </div>
+          <p class="player-name" id="fileName"></p>
+        </div>
+      </div>
+
+      <div class="plate-slot" id="plateSlot">
+        <section class="plate" id="plate" data-showsrc="1">
+          <header class="plate-head">
+            <div class="shield"><b id="shieldFrom"></b><span data-icon="arrow" aria-hidden="true"></span><b id="shieldTo"></b></div>
+            <span class="plate-engine" id="plateEngine"></span>
+            <span class="plate-status"><span class="meter" id="meter" data-level="0" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span id="plateState"></span></span>
+          </header>
+          <div class="plate-body" id="plateBody"></div>
+        </section>
+        <div class="plate-away" id="plateAway" hidden>
+          <span data-t="float.away"></span>
+          <button class="ghost" id="btnFloatBack" data-t="float.back"></button>
+        </div>
+      </div>
+
+      <div class="textpane" id="textPane" hidden>
+        <div class="text-in">
+          <textarea id="txtIn" spellcheck="false" data-t-ph="text.ph"></textarea>
+          <div class="text-bar"><span id="txtCount"></span><button class="link" id="btnTxtClear" data-t="text.clear"></button></div>
+        </div>
+        <section class="plate" id="textPlate">
+          <header class="plate-head">
+            <div class="shield"><b id="tShieldFrom"></b><span data-icon="arrow" aria-hidden="true"></span><b id="tShieldTo"></b></div>
+            <span class="plate-engine" id="tEngine"></span>
+            <button class="plate-btn" id="btnTxtCopy" data-icon="copy"><span data-t="text.copy"></span></button>
+          </header>
+          <div class="text-out" id="txtOut"></div>
+        </section>
+      </div>
+    </div>
+
+    <aside class="log" id="log">
+      <div class="log-head">
+        <h2 data-t="log.title"></h2>
+        <div class="log-tools">
+          <button class="icon-btn" id="btnCopyAll" data-icon="copy" data-t-label="log.copy"></button>
+          <button class="icon-btn" id="btnExport" data-icon="download" data-t-label="log.export" aria-haspopup="menu" aria-expanded="false"></button>
+          <button class="icon-btn" id="btnClear" data-icon="trash" data-t-label="log.clear"></button>
+          <div class="menu" id="exportMenu" role="menu" hidden>
+            <button role="menuitem" data-export="txt" data-t="export.txt"></button>
+            <button role="menuitem" data-export="srt-tgt" data-t="export.srtTgt"></button>
+            <button role="menuitem" data-export="srt-both" data-t="export.srtBoth"></button>
+            <button role="menuitem" data-export="srt-src" data-t="export.srtSrc"></button>
+          </div>
+        </div>
+      </div>
+      <div class="log-list" id="logList"></div>
+      <p class="log-empty" id="logEmpty" data-t="log.empty"></p>
+    </aside>
+  </main>
+</div>
+
+<dialog class="sheet" id="dlgGlossary" aria-labelledby="gTitle">
+  <div class="sheet-in">
+    <h2 id="gTitle" data-t="g.title"></h2>
+    <p class="sheet-lead" data-t="g.lead"></p>
+    <textarea id="glossaryText" spellcheck="false" data-t-ph="g.ph"></textarea>
+    <label class="check"><input type="checkbox" id="chkTw"><span data-t="g.tw"></span></label>
+    <div class="sheet-foot">
+      <button class="link" id="btnGImport" data-t="g.import"></button>
+      <button class="link" id="btnGExport" data-t="g.export"></button>
+      <input type="file" id="gFile" accept=".txt,text/plain" hidden>
+      <span class="grow"></span>
+      <button class="ghost" id="btnGCancel" data-t="cancel"></button>
+      <button class="go small" id="btnGSave" data-t="save"></button>
+    </div>
+  </div>
+</dialog>
+
+<dialog class="sheet" id="dlgSettings" aria-labelledby="sTitle">
+  <div class="sheet-in">
+    <h2 id="sTitle" data-t="settings"></h2>
+
+    <h3 data-t="s.look"></h3>
+    <div class="field"><span data-t="s.size"></span><div class="seg" data-set="capSize">
+      <button data-v="s" data-t="s.size.s"></button><button data-v="m" data-t="s.size.m"></button><button data-v="l" data-t="s.size.l"></button><button data-v="xl" data-t="s.size.xl"></button></div></div>
+    <div class="field"><span data-t="s.font"></span><div class="seg" data-set="capFont">
+      <button data-v="hei" data-t="s.font.hei"></button><button data-v="ming" data-t="s.font.ming"></button><button data-v="kai" data-t="s.font.kai"></button></div></div>
+    <div class="field"><span data-t="s.plate"></span><div class="seg" data-set="plate">
+      <button data-v="green"><i class="chip" style="background:#0B6B3D"></i><span data-t="s.plate.green"></span></button>
+      <button data-v="blue"><i class="chip" style="background:#17508F"></i><span data-t="s.plate.blue"></span></button>
+      <button data-v="black"><i class="chip" style="background:#141618"></i><span data-t="s.plate.black"></span></button></div></div>
+    <div class="field"><span data-t="s.orig"></span><label class="check"><input type="checkbox" data-set="showSrc"><span data-t="s.orig.on"></span></label></div>
+
+    <h3 data-t="s.tr"></h3>
+    <div class="field"><span data-t="s.engine"></span><div class="seg" data-set="engine">
+      <button data-v="auto" data-t="s.engine.auto"></button><button data-v="device" data-t="s.engine.device"></button><button data-v="cloud" data-t="s.engine.cloud"></button></div>
+      <p class="hint" id="engineHint"></p>
+      <div class="status-line"><span id="deviceStatus"></span><button id="btnDeviceGet" hidden></button></div></div>
+
+    <h3 data-t="s.sr"></h3>
+    <div class="field"><span data-t="s.local"></span><label class="check"><input type="checkbox" data-set="localSR" id="chkLocalSR"><span data-t="s.local.on"></span></label>
+      <div class="status-line"><span id="localStatus"></span><button id="btnLocalGet" hidden></button></div></div>
+    <div class="field"><span data-t="s.mic"></span><select id="selMic"></select></div>
+
+    <h3 data-t="s.general"></h3>
+    <div class="field"><span data-t="s.ui"></span><div class="seg" data-set="ui">
+      <button data-v="zh">中文</button><button data-v="en">English</button></div></div>
+    <div class="field"><span data-t="s.keep"></span><label class="check"><input type="checkbox" data-set="keepLog"><span data-t="s.keep.on"></span></label></div>
+    <div class="field"><span data-t="s.wake"></span><label class="check"><input type="checkbox" data-set="wake"><span data-t="s.wake.on"></span></label></div>
+
+    <div class="sheet-foot"><span class="grow"></span><button class="go small" id="btnSClose" data-t="done"></button></div>
+  </div>
+</dialog>
+
+<dialog class="sheet" id="dlgHelp" aria-labelledby="hTitle">
+  <div class="sheet-in">
+    <h2 id="hTitle" data-t="h.title"></h2>
+    <ul class="help-list" id="helpList"></ul>
+    <div class="sheet-foot"><span class="grow"></span><button class="go small" id="btnHClose" data-t="done"></button></div>
+  </div>
+</dialog>
+
+<script id="it-core">
+/* Instant Translate, core logic.
+   Everything in this block runs without a page: no window, no document, no
+   storage. tests/core.test.mjs loads exactly this block and exercises it with
+   recognizer traces recorded from Chrome. Browser wiring lives in the next
+   script block. */
+const ITCore = (() => {
+  'use strict';
+
+  /* ── Languages ──────────────────────────────────────────────────────────
+     code    what the app stores
+     sr      what the speech recognizer is asked for
+     cloud   Google Translate code
+     device  Chrome on-device Translator code */
+  const LANGS = [
+    { code: 'zh-TW', name: '繁體中文', zh: '繁體中文', en: 'Chinese (Traditional)', sr: 'zh-TW', cloud: 'zh-TW', device: 'zh-Hant' },
+    { code: 'zh-CN', name: '简体中文', zh: '簡體中文', en: 'Chinese (Simplified)', sr: 'zh-CN', cloud: 'zh-CN', device: 'zh' },
+    { code: 'en-US', name: 'English', zh: '英文', en: 'English', sr: 'en-US', cloud: 'en', device: 'en' },
+    { code: 'ja-JP', name: '日本語', zh: '日文', en: 'Japanese', sr: 'ja-JP', cloud: 'ja', device: 'ja' },
+    { code: 'ko-KR', name: '한국어', zh: '韓文', en: 'Korean', sr: 'ko-KR', cloud: 'ko', device: 'ko' },
+    { code: 'fr-FR', name: 'Français', zh: '法文', en: 'French', sr: 'fr-FR', cloud: 'fr', device: 'fr' },
+    { code: 'de-DE', name: 'Deutsch', zh: '德文', en: 'German', sr: 'de-DE', cloud: 'de', device: 'de' },
+    { code: 'es-ES', name: 'Español', zh: '西班牙文', en: 'Spanish', sr: 'es-ES', cloud: 'es', device: 'es' },
+    { code: 'it-IT', name: 'Italiano', zh: '義大利文', en: 'Italian', sr: 'it-IT', cloud: 'it', device: 'it' },
+    { code: 'pt-BR', name: 'Português', zh: '葡萄牙文', en: 'Portuguese', sr: 'pt-BR', cloud: 'pt', device: 'pt' },
+    { code: 'vi-VN', name: 'Tiếng Việt', zh: '越南文', en: 'Vietnamese', sr: 'vi-VN', cloud: 'vi', device: 'vi' },
+    { code: 'th-TH', name: 'ไทย', zh: '泰文', en: 'Thai', sr: 'th-TH', cloud: 'th', device: 'th' },
+    { code: 'id-ID', name: 'Bahasa Indonesia', zh: '印尼文', en: 'Indonesian', sr: 'id-ID', cloud: 'id', device: 'id' },
+    { code: 'hi-IN', name: 'हिन्दी', zh: '印地文', en: 'Hindi', sr: 'hi-IN', cloud: 'hi', device: 'hi' },
+    { code: 'ru-RU', name: 'Русский', zh: '俄文', en: 'Russian', sr: 'ru-RU', cloud: 'ru', device: 'ru' },
+    { code: 'nl-NL', name: 'Nederlands', zh: '荷蘭文', en: 'Dutch', sr: 'nl-NL', cloud: 'nl', device: 'nl' },
+  ];
+  function lang(code) {
+    for (const l of LANGS) if (l.code === code) return l;
+    return null;
+  }
+
+  /* ── Text helpers ───────────────────────────────────────────────────────*/
+  /* Scripts written without spaces between words. */
+  const TIGHT = '\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Thai}\\p{Script=Lao}\\p{Script=Khmer}\\p{Script=Myanmar}\\u3000-\\u303F\\uFF00-\\uFFEF';
+  const CJK = '\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Hangul}';
+  /* Characters that sit inside a word in scripts that do use spaces. */
+  const WORDISH = '\\p{Script=Latin}\\p{Script=Cyrillic}\\p{Script=Greek}\\p{Nd}';
+  const RE_TIGHT_END = new RegExp('[' + TIGHT + ']$', 'u');
+  const RE_TIGHT_START = new RegExp('^[' + TIGHT + ']', 'u');
+  const RE_CJK = new RegExp('[' + CJK + ']', 'u');
+  const RE_TOKEN = new RegExp('[' + CJK + ']|(?:(?![' + CJK + '])[\\p{L}\\p{N}])+', 'gu');
+  const RE_WORDISH = new RegExp('[' + WORDISH + ']', 'u');
+  const RE_HAN_END = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]$/u;
+  const RE_HAN_START = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+
+  const clean = text => String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
+
+  /* Joins pieces of one utterance: a space where two words meet, none inside CJK. */
+  function joinParts(parts) {
+    let out = '';
+    for (const p of parts) {
+      const s = String(p == null ? '' : p);
+      if (!s) continue;
+      const needsSpace = out && !/\s$/.test(out) && !/^[\s,.;:!?%)\]}]/.test(s) &&
+        !RE_TIGHT_END.test(out) && !RE_TIGHT_START.test(s);
+      out += (needsSpace ? ' ' : '') + s;
+    }
+    return clean(out);
+  }
+
+  function tidy(text) {
+    return clean(text).replace(/^\p{Ll}/u, c => c.toUpperCase());
+  }
+
+  /* 'latin' when a Chinese, Japanese or Korean recognizer returns only Latin words,
+     which is what it does when it is listening to another language. */
+  function scriptMismatch(text, code) {
+    if (!/^(zh|ja|ko|cmn|yue)(-|$)/i.test(code || '')) return null;
+    const s = String(text || '');
+    if (RE_CJK.test(s)) return null;
+    const words = s.match(/\p{Script=Latin}+/gu) || [];
+    return words.length >= 3 && words.join('').length >= 12 ? 'latin' : null;
+  }
+
+  /* Words for comparing two transcripts: one token per word, one per CJK character. */
+  function tokens(text) {
+    return String(text || '').toLowerCase().match(RE_TOKEN) || [];
+  }
+  function weight(toks) {          /* how much speech a token list stands for */
+    let w = 0;
+    for (const t of toks) w += RE_CJK.test(t) ? 0.5 : 1;
+    return w;
+  }
+  function shared(a, b) {          /* tokens of a that also occur in b, counted once each */
+    const bag = new Map();
+    for (const t of b) bag.set(t, (bag.get(t) || 0) + 1);
+    let n = 0;
+    for (const t of a) { const k = bag.get(t) || 0; if (k) { n++; bag.set(t, k - 1); } }
+    return n;
+  }
+  const coverage = (a, b) => (a.length ? shared(a, b) / a.length : 1);                   /* share of a found in b */
+  const likeness = (a, b) => (a.length && b.length ? shared(a, b) / Math.min(a.length, b.length) : 0);
+
+  /* An interim often ends in half a word: "present" for "presentation". */
+  const sameWord = (x, y) => x === y || (x.length >= 4 && y.length >= 4 && (x.startsWith(y) || y.startsWith(x)));
+  function inOrder(a, b) {         /* longest run of words the two share in the same order */
+    let row = new Array(b.length + 1).fill(0);
+    for (let i = 0; i < a.length; i++) {
+      const next = [0];
+      for (let j = 0; j < b.length; j++) next.push(sameWord(a[i], b[j]) ? row[j] + 1 : Math.max(row[j + 1], next[j]));
+      row = next;
+    }
+    return row[b.length];
+  }
+  /* Where in a the words of b set in: b repeats a from that word on, and may run past
+     its end or stop short of it. -1 when b is other speech altogether. */
+  function repeatStart(a, b) {
+    let best = -1, bestN = 0, bestR = 0;
+    for (let k = 0; k < a.length; k++) {
+      const span = Math.min(a.length - k, b.length, 40);
+      if (!span) break;
+      const n = inOrder(a.slice(k, k + span), b.slice(0, span)), r = n / span;
+      if (r >= 0.6 && (n > bestN || (n === bestN && r > bestR))) { best = k; bestN = n; bestR = r; }
+    }
+    return best;
+  }
+  /* A passage from its k-th word on, or (head) up to that word. */
+  function cutAt(text, k, head) {
+    const m = [...text.matchAll(RE_TOKEN)];
+    if (k >= m.length) return head ? text : '';
+    return clean(head ? text.slice(0, m[k].index) : text.slice(m[k].index));
+  }
+
+  /* ── Glossary ───────────────────────────────────────────────────────────
+     One entry per line. A plain line is a term that must never be translated.
+     "heard => meant" corrects text. "#" starts a comment. The same file works
+     in All-Audio Recorder and in the live-translate skill. */
+  const EMPTY_GLOSSARY = { protect: [], fixes: [] };
+
+  function parseGlossary(text) {
+    const protect = [], fixes = [], seen = new Set();
+    for (let line of String(text == null ? '' : text).split(/\r?\n/)) {
+      line = line.replace(/(^|\s)#.*$/, '').trim();
+      if (!line || /[⟦⟧]/.test(line)) continue;
+      const m = line.match(/^(.*?)\s*(?:=>|＝＞|→)\s*(.*)$/);
+      if (m) {
+        const from = clean(m[1]), to = clean(m[2]);
+        if (from && to) fixes.push({ from, to });
+        continue;
+      }
+      const term = clean(line), key = term.toLowerCase();
+      if (!seen.has(key)) { seen.add(key); protect.push(term); }
+    }
+    protect.sort((a, b) => b.length - a.length);
+    fixes.sort((a, b) => b.from.length - a.from.length);
+    return { protect, fixes };
+  }
+
+  /* A term as a pattern: any run of spaces matches, and a term that starts or ends
+     with a letter or digit only matches as a whole word. */
+  function termPattern(term) {
+    const body = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+    const chars = Array.from(term);
+    const head = RE_WORDISH.test(chars[0]) ? '(?<![' + WORDISH + '])' : '';
+    const tail = RE_WORDISH.test(chars[chars.length - 1]) ? '(?![' + WORDISH + '])' : '';
+    return head + body + tail;
+  }
+  const compiledGlossaries = new WeakMap();
+  function compiled(g) {
+    let c = compiledGlossaries.get(g);
+    if (c) return c;
+    const canon = new Map();
+    for (const t of g.protect) canon.set(t.toLowerCase(), t);
+    c = {
+      fixes: g.fixes.map(f => ({ re: new RegExp(termPattern(f.from), 'giu'), to: f.to })),
+      protect: g.protect.length ? new RegExp(g.protect.map(termPattern).join('|'), 'giu') : null,
+      canon: m => canon.get(clean(m).toLowerCase()) || m,
+    };
+    compiledGlossaries.set(g, c);
+    return c;
+  }
+
+  function applyFixes(text, g) {
+    let s = String(text == null ? '' : text);
+    if (!g) return s;
+    const c = compiled(g);
+    for (const f of c.fixes) s = s.replace(f.re, () => f.to);
+    if (c.protect) s = s.replace(c.protect, m => c.canon(m));
+    return s;
+  }
+
+  /* Protected terms travel through a translation engine as ⟦0⟧, ⟦1⟧, … */
+  function maskTerms(text, g) {
+    const s = String(text == null ? '' : text).replace(/[⟦⟧]/g, '');
+    const c = g ? compiled(g) : null;
+    if (!c || !c.protect) return { masked: s, map: [] };
+    const map = [];
+    const masked = s.replace(c.protect, m => { map.push(c.canon(m)); return '⟦' + (map.length - 1) + '⟧'; });
+    return { masked, map };
+  }
+  function unmaskTerms(text, map) {
+    return String(text == null ? '' : text)
+      .replace(/⟦\s*(\d+)\s*⟧/g, (m, n, at, all) => {
+        const term = map && map[+n] != null ? map[+n] : '';
+        if (!term) return '';
+        /* a Latin term set into Chinese or Japanese reads better with a space around it */
+        const chars = Array.from(term);
+        return (RE_WORDISH.test(chars[0]) && RE_HAN_END.test(all.slice(0, at)) ? ' ' : '') + term +
+          (RE_WORDISH.test(chars[chars.length - 1]) && RE_HAN_START.test(all.slice(at + m.length)) ? ' ' : '');
+      })
+      .replace(/[⟦⟧]/g, '');
+  }
+
+  /* ── Recognizer result tracking ─────────────────────────────────────────
+     Turns the recognizer's stream of revisions into sentences, each committed
+     exactly once, plus the text that is still changing.
+
+     It also keeps words the recognizer loses. Seen in Chrome on 2026-12-06: after
+     a network stall a sentence was finalized early, and the words that had
+     already been shown after it never became final. Words that vanish at such a
+     boundary are held back; if the following speech does not repeat them, they
+     are committed as a "rescued" line. */
+  function createTracker() {
+    let done, slots, orphans;
+    function reset() { done = new Set(); slots = new Map(); orphans = []; }
+    reset();
+
+    const liveNow = () => joinParts([...slots.keys()].sort((a, b) => a - b).map(i => slots.get(i).text));
+    const rescued = o => ({ text: o.text, conf: null, rescued: true, t0: o.t0, t1: o.t1 });
+
+    /* Held-back words come back as the start of what is said next, and then
+       nothing was lost; or only their end comes back, and the words before it
+       are kept; or none of them do, and all are kept. */
+    function settle(toks, isFinal, out) {
+      if (!orphans.length) return;
+      const waiting = [];
+      for (const o of orphans) {
+        if (!isFinal && weight(toks) < Math.min(5, weight(o.toks))) { waiting.push(o); continue; }     /* too early to tell */
+        const k = repeatStart(o.toks, toks);
+        if (k < 0) out.push(rescued(o));
+        else if (weight(o.toks.slice(0, k)) >= 3) out.push(rescued({ text: cutAt(o.text, k, true), t0: o.t0, t1: o.t1 }));
+      }
+      orphans = waiting;
+    }
+    /* Words that vanished at a final, less the ones that final took with it. */
+    function orphan(slot, finals, t) {
+      let text = slot.text, toks = tokens(text);
+      for (const f of finals) {
+        const k = repeatStart(f, toks);
+        if (k < 0) continue;
+        const taken = Math.min(f.length - k, toks.length);
+        text = cutAt(text, taken, false); toks = toks.slice(taken);
+      }
+      return weight(toks) >= 3 ? { text, toks, t0: slot.runT0, t1: t } : null;
+    }
+
+    function onResult(e, t) {
+      const commits = [], fresh = [], finals = [];
+      const present = new Set();
+      for (const [idx, isFinal, raw, conf] of e.rs) {
+        const text = clean(raw), slot = slots.get(idx);
+        if (isFinal) {
+          present.add(idx);
+          slots.delete(idx);
+          if (done.has(idx)) continue;
+          done.add(idx);
+          const ftoks = tokens(text);
+          settle(ftoks, true, commits);
+          if (slot) {
+            /* the final says something else than what was on screen at this position */
+            const ptoks = tokens(slot.text);
+            if (weight(ptoks) >= 4 && coverage(ptoks, ftoks) < 0.25) fresh.push({ text: slot.text, toks: ptoks, t0: slot.runT0, t1: t });
+          }
+          finals.push(ftoks);
+          if (text) commits.push({ text, conf, rescued: false, t0: slot ? slot.t0 : t, t1: t });
+        } else if (text) {
+          present.add(idx);
+          if (!slot) slots.set(idx, { text, t0: t, runT0: t });
+          else if (slot.text !== text) {
+            const a = tokens(slot.text), b = tokens(text);
+            if (weight(a) >= 2 && likeness(a, b) < 0.25) slot.runT0 = t;     /* other words now, at the same position */
+            slot.text = text;
+          }
+        }
+      }
+      /* results that are no longer in the list */
+      const gone = [];
+      for (const [idx, slot] of slots) if (idx >= e.ri && !present.has(idx)) { slots.delete(idx); gone.push(slot); }
+      const live = liveNow(), ltoks = tokens(live);
+      if (finals.length) {
+        for (const s of gone) {
+          const toks = tokens(s.text);
+          if (weight(toks) < 3) continue;                                   /* a stray word is noise */
+          if (ltoks.length && coverage(toks, ltoks) >= 0.6) continue;       /* still on screen */
+          if (finals.some(f => coverage(toks, f) >= 0.6)) continue;         /* part of the sentence */
+          const o = orphan(s, finals, t);
+          if (o) fresh.push(o);
+        }
+      }
+      if (ltoks.length) settle(ltoks, false, commits);
+      orphans.push(...fresh);
+      return { commits, live };
+    }
+
+    function onEnd(t) {
+      const commits = orphans.map(rescued);
+      const text = liveNow();
+      if (text) {
+        let t0 = t;
+        for (const s of slots.values()) t0 = Math.min(t0, s.runT0);
+        commits.push({ text, conf: null, rescued: true, t0, t1: t });
+      }
+      slots = new Map(); orphans = [];
+      return { commits, live: '' };
+    }
+
+    return { onResult, onEnd, reset };
+  }
+
+  /* ── Translation ────────────────────────────────────────────────────────
+     Two engines behind one interface, each { translate(text, src, tgt) -> Promise }
+     that rejects with err.code. "auto" asks both: the on-device answer shows at
+     once and the cloud answer replaces it when it differs. "device" never calls
+     the cloud. "cloud" never calls the device. */
+  function createTranslator(opt) {
+    const device = opt.device || null, cloud = opt.cloud || null;
+    const mode = opt.mode || 'auto';
+    const glossary = opt.glossary || (() => EMPTY_GLOSSARY);
+    const setT = opt.setTimeout || ((fn, ms) => setTimeout(fn, ms));
+    const clearT = opt.clearTimeout || (id => clearTimeout(id));
+    const now = opt.now || (() => Date.now());
+    const deviceTimeoutMs = opt.deviceTimeoutMs || 6000;
+    const liveGapMs = opt.liveGapMs == null ? 600 : opt.liveGapMs;
+    const onStatus = opt.onStatus || (() => {});
+    const CACHE_MAX = 800;
+
+    const cache = new Map();            /* "src|tgt|masked text" -> { raw, engine } */
+    let pairs = new Map();              /* "src|tgt" -> what the device said about that pair */
+    let retired = false, lastEngine = null;
+
+    const coded = code => { const e = new Error(code); e.code = code; return e; };
+    const none = () => Promise.resolve(null);
+
+    function deviceState(src, tgt) {
+      if (!device) return 'none';
+      if (retired) return 'retired';
+      return pairs.get(src + '|' + tgt) || 'unknown';
+    }
+    function deviceUsable(src, tgt) {
+      const s = deviceState(src, tgt);
+      return mode !== 'cloud' && (s === 'ok' || s === 'unknown');
+    }
+    const cloudUsable = () => mode !== 'device' && !!cloud;
+    function status(src, tgt, engine) {
+      if (engine) lastEngine = engine;
+      onStatus({ engine: lastEngine, device: deviceState(src, tgt) });
+    }
+    function remember(key, raw, engine) {
+      const had = cache.get(key);
+      if (had && had.engine === 'cloud' && engine !== 'cloud') return;
+      cache.delete(key);
+      cache.set(key, { raw, engine });
+      if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value);
+    }
+
+    function askDevice(text, src, tgt) {
+      const pair = src + '|' + tgt;
+      return new Promise((resolve, reject) => {
+        let open = true;
+        const timer = setT(() => {
+          if (!open) return;
+          open = false; retired = true; status(src, tgt);       /* a hung model stays hung: stop asking */
+          reject(coded('timeout'));
+        }, deviceTimeoutMs);
+        let p;
+        try { p = Promise.resolve(device.translate(text, src, tgt)); } catch (e) { p = Promise.reject(e); }
+        p.then(out => {
+          if (!open) return;
+          open = false; clearT(timer); pairs.set(pair, 'ok');
+          resolve(String(out == null ? '' : out));
+        }, err => {
+          if (!open) return;
+          open = false; clearT(timer);
+          const code = (err && err.code) || 'failed';
+          pairs.set(pair, code === 'needs-download' || code === 'unsupported' ? code : 'failed');
+          status(src, tgt);
+          reject(coded(code));
+        });
+      });
+    }
+    function askCloud(text, src, tgt) {
+      return new Promise((resolve, reject) => {
+        let p;
+        try { p = Promise.resolve(cloud.translate(text, src, tgt)); } catch (e) { p = Promise.reject(e); }
+        p.then(out => resolve(String(out == null ? '' : out)), err => reject(coded((err && err.code) || 'failed')));
+      });
+    }
+
+    /* The translation of a finished sentence. Resolves as soon as one engine has
+       answered; .refine resolves later with a better text, or with null. */
+    function final(text, src, tgt) {
+      const source = clean(text);
+      if (!source) return Promise.resolve({ text: '', engine: null, refine: none() });
+      if (src === tgt) return Promise.resolve({ text: source, engine: null, refine: none() });
+
+      const g = glossary() || EMPTY_GLOSSARY;
+      const { masked, map } = maskTerms(source, g);
+      const finish = raw => applyFixes(clean(unmaskTerms(raw, map)), g);
+      const key = src + '|' + tgt + '|' + masked;
+      const hit = cache.get(key);
+      const useCloud = cloudUsable();
+      if (hit && (hit.engine === 'cloud' || !useCloud)) {
+        status(src, tgt, hit.engine);
+        return Promise.resolve({ text: finish(hit.raw), engine: hit.engine, refine: none() });
+      }
+      const useDevice = !hit && deviceUsable(src, tgt);
+
+      return new Promise(resolve => {
+        let answered = false, deviceFailed = null, cloudFailed = null, betterText;
+        const better = new Promise(r => { betterText = r; });
+        const answer = (raw, engine, refine) => {
+          answered = true;
+          status(src, tgt, engine);
+          resolve({ text: finish(raw), engine, refine });
+        };
+        const giveUp = () => {
+          answered = true;
+          const error = cloudFailed || deviceFailed || (mode !== 'cloud' && device ? deviceState(src, tgt) : 'no-engine');
+          resolve({ text: '', engine: null, error, refine: none() });
+        };
+        const deviceAnswered = raw => {
+          if (answered) return;
+          remember(key, raw, 'device');
+          answer(raw, 'device', useCloud && !cloudFailed ? better.then(c => (c != null && finish(c) !== finish(raw) ? { text: finish(c), engine: 'cloud' } : null)) : none());
+        };
+
+        if (hit) deviceAnswered(hit.raw);
+        else if (useDevice) {
+          askDevice(masked, src, tgt).then(deviceAnswered, err => {
+            deviceFailed = err.code;
+            if (!answered && (!useCloud || cloudFailed)) giveUp();
+          });
+        }
+        if (useCloud) {
+          askCloud(masked, src, tgt).then(raw => {
+            remember(key, raw, 'cloud');
+            if (answered) { status(src, tgt, 'cloud'); betterText(raw); }
+            else answer(raw, 'cloud', none());
+          }, err => {
+            cloudFailed = err.code;
+            if (answered) betterText(null);
+            else if (!useDevice || deviceFailed) giveUp();
+          });
+        }
+        if (!hit && !useDevice && !useCloud) giveUp();
+      });
+    }
+
+    /* The translation of text that is still changing. One request at a time; while
+       one is out, only the newest text is kept for the next. */
+    let liveRun = 0, liveBusy = false, liveNext = null, liveTimer = null, lastCloudLive = -Infinity;
+    function live(text, src, tgt, cb) {
+      liveNext = { text: clean(text), src, tgt, cb, run: liveRun };
+      pump();
+    }
+    function cancelLive() {
+      liveRun++; liveNext = null;
+      if (liveTimer) { clearT(liveTimer); liveTimer = null; }
+    }
+    function pump() {
+      if (liveBusy || liveTimer || !liveNext) return;
+      const job = liveNext;
+      if (!job.text || job.src === job.tgt) { liveNext = null; job.cb({ text: job.text, engine: null, source: job.text }); return; }
+
+      const g = glossary() || EMPTY_GLOSSARY;
+      const { masked, map } = maskTerms(job.text, g);
+      const finish = raw => applyFixes(clean(unmaskTerms(raw, map)), g);
+      const key = job.src + '|' + job.tgt + '|' + masked;
+      const hit = cache.get(key);
+      if (hit) { liveNext = null; job.cb({ text: finish(hit.raw), engine: hit.engine, source: job.text }); return; }
+
+      const viaDevice = deviceUsable(job.src, job.tgt);
+      if (!viaDevice && !cloudUsable()) {
+        liveNext = null;
+        job.cb({ text: '', engine: null, source: job.text, error: mode !== 'cloud' && device ? deviceState(job.src, job.tgt) : 'no-engine' });
+        return;
+      }
+      if (!viaDevice) {
+        const wait = lastCloudLive + liveGapMs - now();
+        if (wait > 0) { liveTimer = setT(() => { liveTimer = null; pump(); }, wait); return; }
+        lastCloudLive = now();
+      }
+      liveNext = null; liveBusy = true;
+      const engine = viaDevice ? 'device' : 'cloud';
+      (viaDevice ? askDevice : askCloud)(masked, job.src, job.tgt).then(raw => {
+        liveBusy = false;
+        remember(key, raw, engine);
+        if (job.run === liveRun) { status(job.src, job.tgt, engine); job.cb({ text: finish(raw), engine, source: job.text }); }
+        pump();
+      }, err => {
+        liveBusy = false;
+        if (job.run === liveRun) {
+          if (viaDevice && cloudUsable()) { if (!liveNext) liveNext = job; }      /* the cloud takes this one */
+          else if (!liveNext) job.cb({ text: '', engine: null, source: job.text, error: err.code });
+        }
+        pump();
+      });
+    }
+
+    function resetDevice() { pairs = new Map(); retired = false; }
+
+    return { final, live, cancelLive, deviceState, resetDevice };
+  }
+
+  /* ── Text mode ──────────────────────────────────────────────────────────
+     Cuts pasted text into pieces an engine accepts. Joining text + glue of all
+     pieces gives back the input exactly, so the layout survives translation. */
+  function splitForTranslation(text, limit) {
+    const max = limit || 600, out = [];
+    const lines = /([^\r\n]*)(\r\n|\r|\n|$)/g;
+    let m;
+    while ((m = lines.exec(String(text == null ? '' : text))) !== null) {
+      if (m[0] === '') break;
+      const line = m[1], newline = m[2];
+      if (line.length <= max) out.push({ text: line, glue: newline });
+      else {
+        const pieces = packSentences(line, max);
+        pieces[pieces.length - 1].glue += newline;
+        out.push(...pieces);
+      }
+      if (newline === '') break;
+    }
+    return out;
+  }
+  function packSentences(line, max) {
+    const sentences = line.match(/[^.!?。！？；;…]+[.!?。！？；;…]*["'”’」』）)\]]*\s*|[.!?。！？；;…]+\s*/g) || [line];
+    const chunks = [];
+    let cur = '';
+    const flush = () => { if (cur) { chunks.push(cur); cur = ''; } };
+    for (let s of sentences) {
+      while (s.length > max) {                      /* one sentence longer than the limit: cut at a space */
+        flush();
+        let cut = s.lastIndexOf(' ', max);
+        cut = cut > max / 2 ? cut + 1 : max;
+        chunks.push(s.slice(0, cut));
+        s = s.slice(cut);
+      }
+      if (cur.length + s.length > max) flush();
+      cur += s;
+    }
+    flush();
+    return chunks.map(c => { const body = c.replace(/\s+$/, ''); return { text: body, glue: c.slice(body.length) }; });
+  }
+
+  /* ── Export ─────────────────────────────────────────────────────────────*/
+  const pad = (n, w) => String(n).padStart(w, '0');
+  function srtTime(ms) {
+    ms = Math.max(0, Math.round(ms));
+    return pad(Math.floor(ms / 3600000), 2) + ':' + pad(Math.floor(ms % 3600000 / 60000), 2) + ':' +
+      pad(Math.floor(ms % 60000 / 1000), 2) + ',' + pad(ms % 1000, 3);
+  }
+  /* which: 'tgt' translation, 'src' original, 'both' translation above original */
+  function toSRT(segs, which) {
+    const shown = [];
+    for (const s of segs) {
+      const src = clean(s.src), tgt = clean(s.tgt);
+      let lines;
+      if (which === 'src') lines = [src || tgt];
+      else if (which === 'both') lines = tgt && src && tgt !== src ? [tgt, src] : [tgt || src];
+      else lines = [tgt || src];
+      if (lines[0]) shown.push({ t0: s.t0, t1: s.t1, lines });
+    }
+    return shown.map((s, i) => {
+      let end = s.t1 > s.t0 ? s.t1 : s.t0 + 1000;
+      const next = shown[i + 1];
+      if (next && next.t0 > s.t0 && next.t0 < end) end = next.t0;       /* never two cues on screen at once */
+      return (i + 1) + '\n' + srtTime(s.t0) + ' --> ' + srtTime(end) + '\n' + s.lines.join('\n') + '\n';
+    }).join('\n');
+  }
+  function toBilingualText(segs, meta) {
+    meta = meta || {};
+    const started = meta.started != null ? meta.started : null;
+    const head = [];
+    if (meta.title) head.push(meta.title);
+    if (started != null) {
+      const d = new Date(started);
+      head.push(d.getFullYear() + '-' + pad(d.getMonth() + 1, 2) + '-' + pad(d.getDate(), 2) + ' ' + pad(d.getHours(), 2) + ':' + pad(d.getMinutes(), 2));
+    }
+    if (meta.from || meta.to) head.push((meta.from || '') + ' → ' + (meta.to || ''));
+    if (meta.legend && segs.some(s => s.rescued)) head.push(meta.legend);
+    const body = [];
+    for (const s of segs) {
+      let stamp;
+      if (started != null) { const d = new Date(started + s.t0); stamp = '[' + pad(d.getHours(), 2) + ':' + pad(d.getMinutes(), 2) + ':' + pad(d.getSeconds(), 2) + '] '; }
+      else stamp = '[' + srtTime(s.t0).slice(0, 8) + '] ';
+      body.push(stamp + (s.rescued ? '≈ ' : '') + clean(s.src));
+      const tgt = clean(s.tgt);
+      if (tgt && tgt !== clean(s.src)) body.push(' '.repeat(stamp.length) + tgt);
+    }
+    return (head.length ? head.join('\n') + '\n\n' : '') + body.join('\n') + '\n';
+  }
+
+  /* ── Listening session ──────────────────────────────────────────────────
+     Keeps one recognizer alive on one audio track for as long as the user wants
+     to listen. Chrome ends a recognizer on its own after a pause or a network
+     hiccup; this restarts it, and stops trying when it cannot work. */
+  function createListener(opt) {
+    const SR = opt.SR;
+    const setT = opt.setTimeout || ((fn, ms) => setTimeout(fn, ms));
+    const clearT = opt.clearTimeout || (id => clearTimeout(id));
+    const now = opt.now || (() => Date.now());
+    const noop = () => {};
+    const onLive = opt.onLive || noop, onCommit = opt.onCommit || noop, onState = opt.onState || noop, onError = opt.onError || noop;
+    const FATAL = new Set(['not-allowed', 'service-not-allowed', 'language-not-supported', 'audio-capture']);
+    const QUIET = new Set(['no-speech', 'aborted']);
+    const MAX_FAILURES = 5, STOP_GRACE_MS = 2000;
+    const tracker = createTracker();
+
+    let state = 'idle', rec = null, cfg = null, origin = 0, failures = 0, timer = null, stopping = false, shown = '';
+
+    const clock = () => now() - origin;
+    function setState(s) { if (s !== state) { state = s; onState(s); } }
+    function show(text) { if (text !== shown) { shown = text; onLive(text); } }
+    function flush() {                 /* whatever is still on screen becomes a line */
+      for (const c of tracker.onEnd(clock()).commits) onCommit(c);
+      show('');
+    }
+    function cancelTimer() { if (timer) { clearT(timer); timer = null; } }
+    function fail(code) {              /* the session cannot go on */
+      const r = rec;
+      rec = null; cancelTimer(); flush(); stopping = false;
+      onError({ code, fatal: true });
+      setState('idle');
+      if (r) try { r.abort(); } catch (e) { /* already gone */ }
+    }
+
+    function open() {
+      tracker.reset();
+      let r, problem = null;
+      try {
+        r = new SR();
+        r.lang = cfg.lang; r.continuous = true; r.interimResults = true;
+        if (cfg.local) r.processLocally = true;
+      } catch (e) { fail('start-failed'); return; }
+      /* every handler checks that this recognizer is still the current one */
+      r.onstart = () => { if (r === rec && !stopping) setState('listening'); };
+      r.onresult = e => {
+        if (r !== rec) return;
+        const rs = [];
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const x = e.results[i];
+          rs.push([i, x.isFinal ? 1 : 0, x[0].transcript, x[0].confidence]);
+        }
+        failures = 0;
+        const o = tracker.onResult({ ri: e.resultIndex, rs }, clock());
+        for (const c of o.commits) onCommit(c);
+        show(o.live);
+      };
+      r.onerror = e => {
+        if (r !== rec) return;
+        const code = (e && e.error) || 'unknown';
+        if (FATAL.has(code)) fail(code);
+        else if (!QUIET.has(code)) problem = code;
+      };
+      r.onend = () => {
+        if (r !== rec) return;
+        rec = null;
+        flush();
+        if (stopping) { cancelTimer(); stopping = false; setState('idle'); return; }
+        if (cfg.isAlive && !cfg.isAlive()) { onError({ code: 'source-ended', fatal: true }); setState('idle'); return; }
+        let wait = 250;
+        if (problem) {
+          failures++;
+          if (failures >= MAX_FAILURES) { onError({ code: problem, fatal: true }); setState('idle'); return; }
+          onError({ code: problem, fatal: false });
+          wait = 500 * Math.pow(2, failures);
+        }
+        setState('restarting');
+        timer = setT(() => { timer = null; open(); }, wait);
+      };
+      rec = r;
+      try { if (cfg.track) r.start(cfg.track); else r.start(); }      /* no track: the default microphone */
+      catch (e) { rec = null; fail('start-failed'); }
+    }
+
+    function start(c) {
+      if (state !== 'idle') {          /* another language or source, same session */
+        const old = rec;
+        rec = null; cancelTimer(); flush();
+        if (old) try { old.abort(); } catch (e) { /* already gone */ }
+      } else origin = now();
+      cfg = { lang: c.lang, track: c.track, local: !!c.local, isAlive: c.isAlive || null };
+      stopping = false; failures = 0;
+      setState('starting');
+      open();
+    }
+    function stop() {
+      if (state === 'idle') return;
+      if (!rec) { cancelTimer(); flush(); setState('idle'); return; }
+      if (stopping) return;
+      stopping = true;
+      setState('stopping');
+      try { rec.stop(); } catch (e) { /* already gone */ }
+      timer = setT(() => {             /* the recognizer never said it ended */
+        timer = null;
+        const r = rec;
+        rec = null; flush(); stopping = false; setState('idle');
+        if (r) try { r.abort(); } catch (e) { /* already gone */ }
+      }, STOP_GRACE_MS);
+    }
+
+    return { start, stop, state: () => state };
+  }
+
+  return {
+    LANGS, lang, clean, joinParts, tidy, scriptMismatch,
+    parseGlossary, applyFixes, maskTerms, unmaskTerms,
+    createTracker, createTranslator, splitForTranslation,
+    srtTime, toSRT, toBilingualText, createListener,
+  };
+})();
+</script>
+
+<script id="it-app">
+/* Instant Translate, browser layer: audio sources, translation engines, the page. */
+(() => {
+  'use strict';
+  const C = ITCore;
+  const qs = new URLSearchParams(location.search);
+  /* ?mute=1 is the self-test switch: file audio is never wired to the speakers. */
+  const FORCE_MUTE = qs.get('mute') === '1';
+  const KEY = 'instantTranslate.v1.';
+
+  /* ── Storage that cannot throw (sandboxed frame, blocked storage, full quota) ── */
+  let storageWorks = true;
+  const store = {
+    get(k, fallback) {
+      let raw;
+      try { raw = localStorage.getItem(KEY + k); } catch (e) { storageWorks = false; return fallback; }
+      if (raw == null) return fallback;
+      try { return JSON.parse(raw); } catch (e) { return fallback; }
+    },
+    set(k, v) {
+      try { localStorage.setItem(KEY + k, JSON.stringify(v)); return true; } catch (e) { storageWorks = false; return false; }
+    },
+  };
+
+  const DEFAULTS = {
+    ui: 'zh', source: 'system', from: 'en-US', to: 'zh-TW', textFrom: 'auto', engine: 'auto', localSR: false,
+    capSize: 'm', capFont: 'hei', plate: 'green', showSrc: true, keepLog: true, audible: true, twFix: true, micId: '', wake: true,
+  };
+  const S = Object.assign({}, DEFAULTS, store.get('settings', null) || {});
+  for (const k of ['source', 'from', 'to', 'engine', 'ui']) if (qs.get(k)) S[k] = qs.get(k);
+  if (!C.lang(S.from)) S.from = DEFAULTS.from;
+  if (!C.lang(S.to)) S.to = DEFAULTS.to;
+  if (S.textFrom !== 'auto' && !C.lang(S.textFrom)) S.textFrom = 'auto';
+  if (!['system', 'mic', 'file', 'text'].includes(S.source)) S.source = DEFAULTS.source;
+  if (!['auto', 'device', 'cloud'].includes(S.engine)) S.engine = DEFAULTS.engine;
+  if (S.ui !== 'en') S.ui = 'zh';
+  const saveSettings = () => store.set('settings', S);
+
+  /* ── Words on the page ── */
+  const I18N = {
+    zh: {
+      'appName': '即時翻譯',
+      'src.system': '電腦聲音', 'src.mic': '麥克風', 'src.file': '影音檔', 'src.text': '文字',
+      'from.speech': '說的語言', 'from.text': '原文語言', 'to': '翻成', 'auto': '自動偵測',
+      'go.listen': '開始聆聽', 'go.file': '開始翻譯', 'go.stop': '停止', 'go.stopping': '收尾中',
+      'float': '浮動字幕', 'float.on': '收回字幕', 'float.back': '收回到這裡',
+      'float.away': '字幕正顯示在浮動視窗，會一直保持在最上層。',
+      'float.no': '這個瀏覽器不支援浮動視窗，需要電腦版 Chrome 或 Edge 116 以上。',
+      'glossary': '詞庫', 'settings': '設定', 'help': '說明', 'close': '關閉', 'cancel': '取消', 'save': '儲存', 'done': '完成',
+      'state.idle': '待機中', 'state.starting': '連線中', 'state.listening': '聆聽中', 'state.restarting': '重新連線中', 'state.stopping': '收尾中',
+      'engine.device': '裝置端翻譯', 'engine.cloud': '雲端翻譯',
+      'inv.system.title': '按「開始聆聽」，{to}字幕會出現在這裡',
+      'inv.system.sub': '接著選擇要聽的分頁或整個螢幕，並勾選分享音訊。會議、影片、直播都可以。',
+      'inv.mic.title': '按「開始聆聽」，對著麥克風說話',
+      'inv.mic.sub': '第一次使用時，瀏覽器會詢問麥克風權限。',
+      'inv.file.title': '選一個影片或錄音檔，再按「開始翻譯」',
+      'inv.file.sub': '檔案會照正常速度播放一次，邊播邊出字幕，結束後可以匯出字幕檔。',
+      'inv.file.ready.title': '按「開始翻譯」，{to}字幕會出現在這裡',
+      'inv.file.ready.sub': '檔案會照正常速度播放一次，邊播邊出字幕，結束後可以匯出字幕檔。',
+      'inv.wait': '正在聽。有人說話時，字幕會出現在這裡。',
+      'log.title': '逐字稿', 'log.empty': '每一句話會依序留在這裡，可以複製，或匯出成文字檔、字幕檔。',
+      'log.copy': '複製全部', 'log.export': '匯出', 'log.clear': '清除逐字稿', 'log.copyLine': '複製這一句', 'row.later': '譯文稍後補上',
+      'export.txt': '雙語文字檔 (.txt)', 'export.srtTgt': '字幕檔：譯文 (.srt)', 'export.srtBoth': '字幕檔：譯文加原文 (.srt)', 'export.srtSrc': '字幕檔：原文 (.srt)',
+      'legend': '≈ 這一句有聽到，但語音辨識沒有確認，內容可能不完整。',
+      'copied': '已複製。', 'copyFail': '無法複製，請手動選取文字。', 'cleared': '逐字稿已清除。', 'undo': '復原', 'nothing': '還沒有內容。',
+      'drop.title': '把影片或錄音檔拖到這裡', 'drop.pick': '選擇檔案', 'drop.note': '。檔案不會上傳；只有聲音會送去做語音辨識。',
+      'player.play': '播放或暫停', 'player.audible': '播放聲音', 'player.other': '換一個檔案',
+      'file.bad': '這個檔案無法播放。請換一個 mp4、webm、mp3、wav 或 m4a 檔。', 'file.none': '請先選一個影片或錄音檔。',
+      'text.ph': '貼上或輸入要翻譯的文字', 'text.clear': '清空', 'text.copy': '複製譯文', 'text.count': '{n} 字元', 'text.empty': '譯文會出現在這裡。',
+      'text.flip': '這段文字已經是{to}，所以改翻成{alt}。',
+      'n.noSR': '這個瀏覽器沒有語音辨識功能，請改用 Chrome 或 Edge。「文字」翻譯仍然可以使用。',
+      'n.noTrack': '這個瀏覽器只能聽預設麥克風。要聽電腦聲音或影音檔，請把 Chrome 更新到 135 以上。',
+      'n.noDisplay': '這個瀏覽器不能分享螢幕或分頁的聲音。請用電腦版 Chrome 或 Edge。',
+      'n.noAudio': '沒有收到聲音。請再按一次「開始聆聽」，並在分享視窗勾選「同時分享分頁音訊」或「同時分享系統音訊」。',
+      'n.cancelled': '沒有選擇要分享的內容，所以沒有開始。',
+      'n.shareEnded': '分享已經結束，聆聽也停止了。',
+      'n.micDenied': '麥克風權限被拒絕。請在網址列左邊的網站設定允許麥克風，再試一次。',
+      'n.micMissing': '找不到可以用的麥克風。',
+      'n.retry': '連線不穩，正在重新連上語音辨識。',
+      'n.err.not-allowed': '瀏覽器不允許這個頁面使用語音辨識。請確認麥克風權限已經允許。',
+      'n.err.service-not-allowed': '語音辨識服務目前不能使用，可能被瀏覽器設定或公司政策關閉。',
+      'n.err.language-not-supported': '語音辨識不支援{lang}。',
+      'n.err.audio-capture': '收不到聲音來源。請確認麥克風或分享的音訊還在。',
+      'n.err.network': '連不上語音辨識服務，已經停止。請檢查網路後再開始。',
+      'n.err.source-ended': '聲音來源已經結束，聆聽也停止了。',
+      'n.err.start-failed': '語音辨識無法啟動。請重新整理頁面後再試一次。',
+      'n.err.other': '語音辨識停止了（{code}）。',
+      'n.quiet.system': '已經一陣子沒有聲音。請確認分享時有勾選音訊，而且那個分頁或程式正在播放。',
+      'n.quiet.mic': '已經一陣子沒有聲音。請確認麥克風沒有被靜音。',
+      'n.quiet.file': '已經一陣子沒有聲音。請確認影片正在播放。',
+      'n.noWords': '有聲音，但聽不出語句。如果有人在說話，請確認「說的語言」是{lang}。',
+      'n.mismatch': '聽到的內容不像{lang}。請確認「說的語言」選對了。',
+      'n.trNet': '翻譯服務連不上，譯文會先留白，連上後自動補翻。',
+      'n.trNeed': '「只用裝置」模式還沒有{pair}的語言套件。請到「設定」下載，或改用「自動」。',
+      'n.trDetect': '判斷不出這段文字的語言。請在「原文語言」直接選擇。',
+      'n.storage': '瀏覽器封鎖了這個頁面的儲存空間，設定和逐字稿在關閉分頁後不會保留。',
+      'n.localMissing': '裝置端辨識還沒安裝{lang}的語言套件，這次先用雲端辨識。',
+      'g.title': '詞庫',
+      'g.lead': '一行一個。只寫名稱，代表這個詞不要翻譯；寫成「聽錯的 => 正確的」，代表自動更正。格式和 All-Audio Recorder 的 glossary.txt 相同。',
+      'g.ph': 'Contoso\nAcme Cloud\nack me cloud => Acme Cloud\n演示 => 簡報',
+      'g.tw': '譯文是繁體中文時，把常見的大陸用語換成臺灣用語（例如 視頻→影片、軟件→軟體）',
+      'g.import': '匯入檔案', 'g.export': '匯出檔案', 'g.saved': '詞庫已儲存：{n} 個不翻譯的詞，{m} 條更正。',
+      's.look': '字幕外觀', 's.size': '字級', 's.size.s': '小', 's.size.m': '中', 's.size.l': '大', 's.size.xl': '特大',
+      's.font': '字體', 's.font.hei': '黑體', 's.font.ming': '明體', 's.font.kai': '楷體',
+      's.plate': '牌面', 's.plate.green': '綠', 's.plate.blue': '藍', 's.plate.black': '黑',
+      's.orig': '原文', 's.orig.on': '在字幕下方顯示原文',
+      's.tr': '翻譯', 's.engine': '翻譯引擎', 's.engine.auto': '自動', 's.engine.device': '只用裝置', 's.engine.cloud': '只用雲端',
+      's.engine.auto.hint': '先用電腦上的模型立刻顯示，再用 Google 翻譯校正。沒有模型時直接用 Google 翻譯。',
+      's.engine.device.hint': '文字只在這台電腦上翻譯，不會送到翻譯服務。需要先下載語言套件。',
+      's.engine.cloud.hint': '每一句都送到 Google 翻譯。品質最穩定，需要網路。',
+      'dev.none': '這個瀏覽器沒有內建的裝置端翻譯。',
+      'dev.available': '{pair}：語言套件已經就緒', 'dev.downloadable': '{pair}：語言套件還沒下載', 'dev.downloading': '{pair}：語言套件下載中',
+      'dev.unavailable': '{pair}：裝置端翻譯不支援這組語言', 'dev.get': '下載', 'dev.progress': '下載中 {p}%', 'dev.failed': '下載沒有完成，請再試一次。',
+      's.sr': '語音辨識', 's.local': '裝置端辨識', 's.local.on': '聲音不離開這台電腦（實驗功能）',
+      'lsr.none': '這個瀏覽器只提供雲端辨識。', 'lsr.available': '{lang}：語言套件已經就緒', 'lsr.downloadable': '{lang}：語言套件還沒安裝',
+      'lsr.downloading': '{lang}：語言套件下載中', 'lsr.unavailable': '{lang}：這台電腦不支援裝置端辨識', 'lsr.get': '安裝', 'lsr.failed': '安裝沒有完成。',
+      's.mic': '麥克風', 's.mic.default': '系統預設', 's.mic.unnamed': '麥克風 {n}',
+      's.general': '一般', 's.ui': '介面語言', 's.keep': '逐字稿', 's.keep.on': '關閉分頁後仍保留在這台電腦', 's.wake': '螢幕', 's.wake.on': '聆聽時不讓螢幕休眠',
+      'h.title': '怎麼使用',
+      'h.1.b': '電腦聲音', 'h.1.s': '聽這台電腦正在播放的聲音：線上會議、影片、直播。按「開始聆聽」後選分頁或整個螢幕，並勾選分享音訊。選「整個螢幕」可以聽到所有程式的聲音。',
+      'h.2.b': '麥克風', 'h.2.s': '聽現場說話，適合面對面交談或實體會議。',
+      'h.3.b': '影音檔', 'h.3.s': '把影片或錄音檔照正常速度播放一次並產生字幕，完成後可以匯出 .srt 字幕檔。',
+      'h.4.b': '文字', 'h.4.s': '貼上文字就翻譯。貼上中文時會自動改翻成英文。',
+      'h.5.b': '浮動字幕', 'h.5.s': '把字幕牌變成一個永遠在最上層的小視窗，可以疊在會議或影片上。',
+      'h.6.b': '詞庫', 'h.6.s': '公司名、產品名、人名寫進詞庫就不會被亂翻；常聽錯的詞可以設定自動更正。',
+      'h.7.b': '資料去哪裡', 'h.7.s': '語音辨識使用 Chrome 的語音服務，聲音會送到 Google。翻譯在「自動」與「只用雲端」時會把文字送到 Google 翻譯；選「只用裝置」則留在這台電腦。逐字稿只存在這個瀏覽器裡。',
+      'h.8.b': '限制', 'h.8.s': '一次只能辨識一種語言，說話的人換語言時請切換「說的語言」。需要 Chrome 或 Edge。',
+    },
+    en: {
+      'appName': 'Instant Translate',
+      'src.system': 'Computer audio', 'src.mic': 'Microphone', 'src.file': 'Media file', 'src.text': 'Text',
+      'from.speech': 'Spoken language', 'from.text': 'Source language', 'to': 'Translate into', 'auto': 'Detect language',
+      'go.listen': 'Start listening', 'go.file': 'Start translating', 'go.stop': 'Stop', 'go.stopping': 'Finishing',
+      'float': 'Floating captions', 'float.on': 'Dock captions', 'float.back': 'Bring them back here',
+      'float.away': 'The captions are in a floating window that stays on top.',
+      'float.no': 'This browser has no floating windows. Use desktop Chrome or Edge 116 or later.',
+      'glossary': 'Glossary', 'settings': 'Settings', 'help': 'Help', 'close': 'Close', 'cancel': 'Cancel', 'save': 'Save', 'done': 'Done',
+      'state.idle': 'Ready', 'state.starting': 'Connecting', 'state.listening': 'Listening', 'state.restarting': 'Reconnecting', 'state.stopping': 'Finishing',
+      'engine.device': 'On-device translation', 'engine.cloud': 'Cloud translation',
+      'inv.system.title': 'Press Start listening and {to} captions appear here',
+      'inv.system.sub': 'Then choose the tab or the screen to listen to, and tick the box that shares its audio. Meetings, videos and live streams all work.',
+      'inv.mic.title': 'Press Start listening and speak into the microphone',
+      'inv.mic.sub': 'The browser asks for microphone access the first time.',
+      'inv.file.title': 'Choose a video or a recording, then press Start translating',
+      'inv.file.sub': 'The file plays once at normal speed with captions. When it ends you can export a subtitle file.',
+      'inv.file.ready.title': 'Press Start translating and {to} captions appear here',
+      'inv.file.ready.sub': 'The file plays once at normal speed with captions. When it ends you can export a subtitle file.',
+      'inv.wait': 'Listening. Captions appear here when someone speaks.',
+      'log.title': 'Transcript', 'log.empty': 'Every sentence is kept here in order. Copy it, or export a text or subtitle file.',
+      'log.copy': 'Copy all', 'log.export': 'Export', 'log.clear': 'Clear transcript', 'log.copyLine': 'Copy this sentence', 'row.later': 'Translation to follow',
+      'export.txt': 'Bilingual text (.txt)', 'export.srtTgt': 'Subtitles: translation (.srt)', 'export.srtBoth': 'Subtitles: translation and original (.srt)', 'export.srtSrc': 'Subtitles: original (.srt)',
+      'legend': '≈ Heard, but never confirmed by the speech recognizer. It may be incomplete.',
+      'copied': 'Copied.', 'copyFail': 'Copying is blocked. Select the text by hand.', 'cleared': 'Transcript cleared.', 'undo': 'Undo', 'nothing': 'Nothing here yet.',
+      'drop.title': 'Drop a video or a recording here', 'drop.pick': 'Choose a file', 'drop.note': '. The file is not uploaded; only its sound goes to speech recognition.',
+      'player.play': 'Play or pause', 'player.audible': 'Play sound', 'player.other': 'Choose another file',
+      'file.bad': 'This file cannot be played. Try an mp4, webm, mp3, wav or m4a file.', 'file.none': 'Choose a video or a recording first.',
+      'text.ph': 'Paste or type the text to translate', 'text.clear': 'Clear', 'text.copy': 'Copy translation', 'text.count': '{n} characters', 'text.empty': 'The translation appears here.',
+      'text.flip': 'This text is already in {to}, so it is translated into {alt}.',
+      'n.noSR': 'This browser has no speech recognition. Use Chrome or Edge. Text translation still works.',
+      'n.noTrack': 'This browser can only listen to the default microphone. Update Chrome to 135 or later for computer audio and media files.',
+      'n.noDisplay': 'This browser cannot share the sound of a tab or the screen. Use desktop Chrome or Edge.',
+      'n.noAudio': 'No sound was shared. Press Start listening again and tick "Also share tab audio" or "Also share system audio".',
+      'n.cancelled': 'Nothing was chosen to share, so listening did not start.',
+      'n.shareEnded': 'Sharing ended, so listening stopped.',
+      'n.micDenied': 'Microphone access was refused. Allow it in the site settings left of the address bar, then try again.',
+      'n.micMissing': 'No usable microphone was found.',
+      'n.retry': 'The connection is unstable. Reconnecting to speech recognition.',
+      'n.err.not-allowed': 'The browser does not let this page use speech recognition. Check that microphone access is allowed.',
+      'n.err.service-not-allowed': 'Speech recognition is unavailable. A browser setting or a company policy may have turned it off.',
+      'n.err.language-not-supported': 'Speech recognition does not support {lang}.',
+      'n.err.audio-capture': 'The sound source is gone. Check the microphone or the shared audio.',
+      'n.err.network': 'Speech recognition cannot be reached, so listening stopped. Check the network and start again.',
+      'n.err.source-ended': 'The sound source ended, so listening stopped.',
+      'n.err.start-failed': 'Speech recognition could not start. Reload the page and try again.',
+      'n.err.other': 'Speech recognition stopped ({code}).',
+      'n.quiet.system': 'No sound for a while. Check that audio was ticked when sharing, and that the tab or program is playing.',
+      'n.quiet.mic': 'No sound for a while. Check that the microphone is not muted.',
+      'n.quiet.file': 'No sound for a while. Check that the file is playing.',
+      'n.noWords': 'There is sound, but no words. If someone is speaking, check that the spoken language is {lang}.',
+      'n.mismatch': 'This does not sound like {lang}. Check the spoken language.',
+      'n.trNet': 'The translation service cannot be reached. Lines stay blank and are filled in when it is back.',
+      'n.trNeed': 'On-device mode has no language pack for {pair} yet. Download it in Settings, or switch to Automatic.',
+      'n.trDetect': 'The language of this text could not be detected. Choose the source language.',
+      'n.storage': 'The browser blocks storage for this page, so settings and the transcript are gone when the tab closes.',
+      'n.localMissing': 'The on-device pack for {lang} is not installed. Using cloud recognition this time.',
+      'g.title': 'Glossary',
+      'g.lead': 'One entry per line. A name alone is never translated. "heard => meant" corrects text automatically. The format is the same as glossary.txt in All-Audio Recorder.',
+      'g.ph': 'Contoso\nAcme Cloud\nack me cloud => Acme Cloud',
+      'g.tw': 'When translating into Traditional Chinese, replace common Mainland terms with Taiwan usage (視頻→影片, 軟件→軟體)',
+      'g.import': 'Import a file', 'g.export': 'Export a file', 'g.saved': 'Glossary saved: {n} protected terms, {m} corrections.',
+      's.look': 'Captions', 's.size': 'Size', 's.size.s': 'Small', 's.size.m': 'Medium', 's.size.l': 'Large', 's.size.xl': 'Extra large',
+      's.font': 'Typeface', 's.font.hei': 'Hei', 's.font.ming': 'Ming', 's.font.kai': 'Kai',
+      's.plate': 'Plate', 's.plate.green': 'Green', 's.plate.blue': 'Blue', 's.plate.black': 'Black',
+      's.orig': 'Original', 's.orig.on': 'Show the original under the caption',
+      's.tr': 'Translation', 's.engine': 'Engine', 's.engine.auto': 'Automatic', 's.engine.device': 'On-device only', 's.engine.cloud': 'Cloud only',
+      's.engine.auto.hint': 'The model on this computer answers at once, then Google Translate corrects it. Without a model, Google Translate answers.',
+      's.engine.device.hint': 'Text is translated on this computer and is never sent to a translation service. Needs a language pack.',
+      's.engine.cloud.hint': 'Every sentence goes to Google Translate. Most consistent quality; needs a network.',
+      'dev.none': 'This browser has no built-in on-device translation.',
+      'dev.available': '{pair}: language pack ready', 'dev.downloadable': '{pair}: language pack not downloaded', 'dev.downloading': '{pair}: language pack downloading',
+      'dev.unavailable': '{pair}: not supported on device', 'dev.get': 'Download', 'dev.progress': 'Downloading {p}%', 'dev.failed': 'The download did not finish. Try again.',
+      's.sr': 'Speech recognition', 's.local': 'On-device', 's.local.on': 'Sound never leaves this computer (experimental)',
+      'lsr.none': 'This browser offers cloud recognition only.', 'lsr.available': '{lang}: language pack ready', 'lsr.downloadable': '{lang}: language pack not installed',
+      'lsr.downloading': '{lang}: language pack downloading', 'lsr.unavailable': '{lang}: not supported on this computer', 'lsr.get': 'Install', 'lsr.failed': 'The install did not finish.',
+      's.mic': 'Microphone', 's.mic.default': 'System default', 's.mic.unnamed': 'Microphone {n}',
+      's.general': 'General', 's.ui': 'Interface language', 's.keep': 'Transcript', 's.keep.on': 'Keep it on this computer after the tab closes', 's.wake': 'Screen', 's.wake.on': 'Keep the screen awake while listening',
+      'h.title': 'How to use it',
+      'h.1.b': 'Computer audio', 'h.1.s': 'Listens to what this computer is playing: online meetings, videos, live streams. Press Start listening, choose a tab or the whole screen, and tick the box that shares audio. The whole screen carries the sound of every program.',
+      'h.2.b': 'Microphone', 'h.2.s': 'Listens to people in the room. Good for a conversation or an in-person meeting.',
+      'h.3.b': 'Media file', 'h.3.s': 'Plays a video or a recording once at normal speed and captions it. Export an .srt subtitle file when it ends.',
+      'h.4.b': 'Text', 'h.4.s': 'Paste text and it is translated. Pasted Chinese is translated into English.',
+      'h.5.b': 'Floating captions', 'h.5.s': 'Turns the caption plate into a small window that stays on top of a meeting or a video.',
+      'h.6.b': 'Glossary', 'h.6.s': 'Company, product and personal names in the glossary are never translated. Words that are often misheard can be corrected automatically.',
+      'h.7.b': 'Where the data goes', 'h.7.s': 'Speech recognition uses Chrome\'s speech service, so sound goes to Google. With Automatic or Cloud only, text goes to Google Translate; with On-device only it stays on this computer. The transcript is stored in this browser only.',
+      'h.8.b': 'Limits', 'h.8.s': 'One spoken language at a time. Switch the spoken language when the speaker changes language. Needs Chrome or Edge.',
+    },
+  };
+  function t(key, vars) {
+    let s = I18N[S.ui][key];
+    if (s == null) s = I18N.zh[key];
+    if (s == null) return key;
+    if (vars) for (const k of Object.keys(vars)) s = s.split('{' + k + '}').join(vars[k]);
+    return s;
+  }
+  function langName(code) {
+    if (code === 'auto') return t('auto');
+    const l = C.lang(code);
+    return l ? (S.ui === 'zh' ? l.zh : l.en) : String(code);
+  }
+  const pairName = (a, b) => langName(a) + (S.ui === 'zh' ? '翻' : ' to ') + langName(b);
+  const SHORT = { 'zh-TW': '中', 'zh-CN': '简', 'ja-JP': '日', 'ko-KR': '韓' };
+  const shortCode = code => (code === 'auto' ? 'AUTO' : SHORT[code] || String(code).slice(0, 2).toUpperCase());
+  const htmlLang = code => (code === 'zh-TW' ? 'zh-Hant-TW' : code === 'zh-CN' ? 'zh-Hans-CN' : code && code !== 'auto' ? code : '');
+
+  const ICONS = {
+    speaker: '<path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6"/><path d="M18.2 6.5a8 8 0 0 1 0 11"/>',
+    mic: '<rect x="9" y="3.5" width="6" height="10.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v2.5"/>',
+    film: '<rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M10.2 9.4v5.2l4.6-2.6z"/>',
+    text: '<path d="M5.5 6.5h13"/><path d="M12 6.5v11.5"/><path d="M9.5 18h5"/>',
+    book: '<path d="M6 4.5h9.5a2.5 2.5 0 0 1 2.5 2.5v12.5H8.5A2.5 2.5 0 0 1 6 17z"/><path d="M6 17a2.5 2.5 0 0 1 2.5-2.5H18"/>',
+    sliders: '<path d="M4 8h9"/><path d="M17.5 8H20"/><circle cx="15.2" cy="8" r="2.2"/><path d="M4 16h2.5"/><path d="M11 16h9"/><circle cx="8.8" cy="16" r="2.2"/>',
+    help: '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.6a2.5 2.5 0 1 1 3.6 2.2c-.8.5-1.2 1-1.2 1.9"/><path d="M12 16.6v.1"/>',
+    float: '<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><rect x="11.5" y="11" width="6.5" height="5.5" rx="1" fill="currentColor" stroke="none"/>',
+    arrow: '<path d="M4 12h14.5"/><path d="M13 6.5l5.5 5.5-5.5 5.5"/>',
+    play: '<path d="M8 5.8v12.4l10.5-6.2z" fill="currentColor" stroke="none"/>',
+    pause: '<rect x="7" y="6" width="3.6" height="12" rx="1" fill="currentColor" stroke="none"/><rect x="13.4" y="6" width="3.6" height="12" rx="1" fill="currentColor" stroke="none"/>',
+    stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor" stroke="none"/>',
+    copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/>',
+    download: '<path d="M12 4.5v10.5"/><path d="M7.5 11l4.5 4.5 4.5-4.5"/><path d="M5 19.5h14"/>',
+    trash: '<path d="M5 7.5h14"/><path d="M9.5 7.5v-2h5v2"/><path d="M7 7.5l.9 12h8.2l.9-12"/>',
+    close: '<path d="M6.5 6.5l11 11"/><path d="M17.5 6.5l-11 11"/>',
+  };
+  const icon = name => '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + ICONS[name] + '</svg>';
+
+  /* Elements are looked up once: the caption plate later moves into another window. */
+  const els = {};
+  for (const el of document.querySelectorAll('[id]')) els[el.id] = el;
+  for (const el of document.querySelectorAll('[data-icon]')) el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon));
+
+  function paintWords(root) {
+    for (const el of root.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
+    for (const el of root.querySelectorAll('[data-t-ph]')) el.placeholder = t(el.dataset.tPh);
+    for (const el of root.querySelectorAll('[data-t-label]')) { const s = t(el.dataset.tLabel); el.title = s; el.setAttribute('aria-label', s); }
+  }
+
+  /* ── What this browser can do ── */
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+  const chromeMajor = +((navigator.userAgent.match(/Chrom(?:e|ium)\/(\d+)/) || [])[1] || 0);
+  /* start(track) lets the recognizer hear any audio track, not only the default microphone */
+  const TRACK_OK = !!SR && (('processLocally' in SR.prototype) || chromeMajor >= 135);
+  const HAS_DISPLAY = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+  const HAS_TRANSLATOR = 'Translator' in self;
+  const coded = code => { const e = new Error(code); e.code = code; return e; };
+
+  /* ── Notices: one line under the controls, never a dialog ── */
+  let noticeKey = null, noticeTimer = null, noticeFn = null;
+  function notice(text, opt) {
+    opt = opt || {};
+    els.noticeText.textContent = text;
+    els.notice.dataset.kind = opt.kind || 'info';
+    els.noticeAct.hidden = !opt.act;
+    els.noticeAct.textContent = opt.act || '';
+    noticeFn = opt.fn || null;
+    noticeKey = opt.key || null;
+    els.notice.hidden = false;
+    clearTimeout(noticeTimer);
+    if (opt.ms) noticeTimer = setTimeout(() => clearNotice(), opt.ms);
+  }
+  function clearNotice(key) {
+    if (key && key !== noticeKey) return;
+    clearTimeout(noticeTimer);
+    els.notice.hidden = true; noticeKey = null; noticeFn = null;
+  }
+  let storageTold = false;
+  function tellStorage() { if (!storageTold) { storageTold = true; notice(t('n.storage'), { kind: 'warn' }); } }
+
+  /* ── Translation engines ── */
+  /* Google Translate through its web endpoints. The text travels in the request body, not in the address. */
+  async function postForm(url, text, ms) {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), ms);
+    try {
+      const r = await fetch(url, {
+        method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+        body: 'q=' + encodeURIComponent(text), credentials: 'omit', referrerPolicy: 'no-referrer', signal: ctl.signal,
+      });
+      if (!r.ok) throw coded(r.status === 429 ? 'rate-limited' : 'http-' + r.status);
+      return await r.json();
+    } catch (e) {
+      throw e && e.code ? e : coded(e && e.name === 'AbortError' ? 'timeout' : 'network');
+    } finally { clearTimeout(timer); }
+  }
+  /* Two endpoints with different reply shapes. The one that answered last is asked first. */
+  const CLOUD = [
+    { url: 'https://clients5.google.com/translate_a/t?client=dict-chrome-ex',
+      read(j) { const a = Array.isArray(j) ? j[0] : null; return Array.isArray(a) ? { text: a[0], lang: a[1] } : { text: a }; } },
+    { url: 'https://translate.googleapis.com/translate_a/single?client=gtx&dt=t',
+      read(j) { return j && Array.isArray(j[0]) ? { text: j[0].map(x => (x && x[0]) || '').join(''), lang: j[2] } : {}; } },
+  ];
+  let cloudFirst = 0, detectedByCloud = null;
+  const cloudEngine = {
+    async translate(text, src, tgt) {
+      const sl = src === 'auto' ? 'auto' : C.lang(src).cloud, tl = C.lang(tgt).cloud;
+      const pair = '&sl=' + encodeURIComponent(sl) + '&tl=' + encodeURIComponent(tl);
+      let last = coded('network');
+      for (let k = 0; k < CLOUD.length; k++) {
+        const i = (cloudFirst + k) % CLOUD.length;
+        try {
+          const r = CLOUD[i].read(await postForm(CLOUD[i].url + pair, text, 7000));
+          if (typeof r.text === 'string' && r.text) {
+            cloudFirst = i;
+            if (sl === 'auto' && typeof r.lang === 'string') detectedByCloud = r.lang;
+            return r.text;
+          }
+          last = coded('bad-reply');
+        } catch (e) { last = e; }
+      }
+      throw last;
+    },
+  };
+  /* Chrome's built-in Translator: a model on this computer, one per language pair. */
+  const deviceModels = new Map();
+  const deviceEngine = !HAS_TRANSLATOR ? null : {
+    async translate(text, src, tgt) {
+      const a = src === 'auto' ? null : C.lang(src), b = C.lang(tgt);
+      if (!a || !b) throw coded('unsupported');
+      const key = a.device + '|' + b.device;
+      let ready = deviceModels.get(key);
+      if (!ready) {
+        ready = (async () => {
+          let state;
+          try { state = await self.Translator.availability({ sourceLanguage: a.device, targetLanguage: b.device }); }
+          catch (e) { throw coded('unsupported'); }
+          if (state === 'unavailable') throw coded('unsupported');
+          if (state !== 'available') throw coded('needs-download');        /* a download needs the user's own click */
+          try { return await self.Translator.create({ sourceLanguage: a.device, targetLanguage: b.device }); }
+          catch (e) { throw coded('failed'); }
+        })();
+        deviceModels.set(key, ready);
+        ready.catch(() => deviceModels.delete(key));
+      }
+      const model = await ready;
+      try { return await model.translate(text); } catch (e) { throw coded('failed'); }
+    },
+  };
+
+  /* Mainland terms that Taiwan says differently, only where the swap is safe in any context. */
+  const TW_FIXES = ['視頻會議 => 視訊會議', '視頻 => 影片', '音頻 => 音訊', '軟件 => 軟體', '硬件 => 硬體', '網絡 => 網路', '互聯網 => 網際網路',
+    '服務器 => 伺服器', '數據庫 => 資料庫', '人工智能 => 人工智慧', '智能手機 => 智慧型手機', '應用程序 => 應用程式', '操作系統 => 作業系統',
+    '默認 => 預設', '屏幕 => 螢幕', '鼠標 => 滑鼠', '打印機 => 印表機', '打印 => 列印', '文件夾 => 資料夾', '鏈接 => 連結', '短信 => 簡訊',
+    '博客 => 部落格', '內存 => 記憶體', '硬盤 => 硬碟', '寬帶 => 寬頻', '在線 => 線上', '激活 => 啟用', '卸載 => 解除安裝', '源代碼 => 原始碼', '合同 => 合約',
+    '攝像頭 => 攝影鏡頭', '出租車 => 計程車', '公交車 => 公車', '菠蘿 => 鳳梨', '西紅柿 => 番茄', '奶酪 => 起司', '酸奶 => 優格', '三文魚 => 鮭魚'].join('\n');
+  let glossary = C.parseGlossary('');
+  function rebuildGlossary() {
+    glossary = C.parseGlossary((store.get('glossary', '') || '') + '\n' + (S.twFix && S.to === 'zh-TW' ? TW_FIXES : ''));
+  }
+  let translator = null, engineNow = null;
+  function makeTranslator() {
+    if (translator) translator.cancelLive();
+    translator = C.createTranslator({
+      device: deviceEngine, cloud: cloudEngine, mode: S.engine, glossary: () => glossary,
+      onStatus: s => { engineNow = s.engine; paintEngine(); },
+    });
+  }
+
+  /* ── Transcript ── */
+  const log = { started: null, segs: [] };
+  let seq = 0, plateFrom = 0;
+  if (S.keepLog) {
+    const saved = store.get('log', null);
+    if (saved && Array.isArray(saved.segs)) {
+      log.started = saved.started || null;
+      for (const s of saved.segs) {
+        if (!s || typeof s.src !== 'string') continue;
+        log.segs.push({ id: ++seq, t0: +s.t0 || 0, t1: +s.t1 || 0, src: s.src, tgt: String(s.tgt || ''), engine: s.engine || null, rescued: !!s.rescued, from: s.from, to: s.to, media: !!s.media, pending: false, failed: false });
+      }
+      plateFrom = log.segs.length;
+    }
+  }
+  let saveTimer = null;
+  function saveLogSoon() {
+    if (!S.keepLog) return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      const segs = log.segs.slice(-1500).map(s => ({ t0: s.t0, t1: s.t1, src: s.src, tgt: s.tgt, engine: s.engine, rescued: s.rescued, from: s.from, to: s.to, media: s.media }));
+      if (!store.set('log', { started: log.started, segs })) tellStorage();
+    }, 700);
+  }
+  const two = n => String(n).padStart(2, '0');
+  function timeLabel(seg) {
+    if (seg.media) { const s = Math.floor(seg.t0 / 1000); return Math.floor(s / 60) + ':' + two(s % 60); }
+    const d = new Date((log.started || 0) + seg.t0);
+    return two(d.getHours()) + ':' + two(d.getMinutes()) + ':' + two(d.getSeconds());
+  }
+  function addRow(seg) {
+    const list = els.logList;
+    const stick = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+    const row = document.createElement('div');
+    row.className = 'row'; row.id = 'seg' + seg.id;
+    const time = document.createElement('time'); time.textContent = timeLabel(seg);
+    const box = document.createElement('div');
+    const zh = document.createElement('p'); zh.className = 'row-zh';
+    const src = document.createElement('p'); src.className = 'row-src';
+    box.append(zh, src);
+    const copy = document.createElement('button');
+    copy.className = 'icon-btn'; copy.innerHTML = icon('copy'); copy.title = t('log.copyLine'); copy.setAttribute('aria-label', t('log.copyLine'));
+    copy.addEventListener('click', () => copyText(seg.from === seg.to ? seg.src : seg.tgt || seg.src));
+    row.append(time, box, copy);
+    list.append(row);
+    paintRow(seg);
+    els.logEmpty.hidden = true;
+    if (stick) list.scrollTop = list.scrollHeight;
+  }
+  function paintRow(seg) {
+    const row = document.getElementById('seg' + seg.id);
+    if (!row) return;
+    const same = seg.from === seg.to;
+    const zh = row.querySelector('.row-zh'), src = row.querySelector('.row-src');
+    row.classList.toggle('rescued', !!seg.rescued);
+    row.classList.toggle('waiting', !same && !seg.tgt);
+    zh.lang = htmlLang(seg.to); src.lang = htmlLang(seg.from);
+    zh.textContent = same ? seg.src : seg.tgt || (seg.pending ? '…' : t('row.later'));
+    src.textContent = same ? '' : seg.src;
+    src.hidden = same;
+  }
+  function renderLog() {
+    els.logList.textContent = '';
+    for (const s of log.segs) addRow(s);
+    els.logEmpty.hidden = log.segs.length > 0;
+    els.logList.scrollTop = els.logList.scrollHeight;
+  }
+
+  /* ── Session state ── */
+  const ses = {
+    phase: 'idle', kind: null, cap: null, listener: null, opening: false, from: S.from, to: S.to, offset: 0, lead: 0,
+    liveSrc: '', liveTgt: '', liveFor: '', soundAt: 0, wordAt: 0, odd: 0, told: {}, meter: null, wake: null,
+  };
+  let pip = null;
+
+  /* ── The plate ── */
+  function invitation() {
+    const box = document.createElement('div'); box.className = 'invite';
+    const h = document.createElement('h2'), p = document.createElement('p');
+    if (ses.phase === 'restarting') h.textContent = t('state.restarting');
+    else if (ses.phase !== 'idle') h.textContent = t('inv.wait');
+    else {
+      const key = S.source === 'file' && media.ready ? 'file.ready' : S.source;
+      h.textContent = t('inv.' + key + '.title', { to: langName(S.to) }); p.textContent = t('inv.' + key + '.sub');
+    }
+    box.append(h);
+    if (p.textContent) box.append(p);
+    return box;
+  }
+  function renderPlate() {
+    const body = els.plateBody;
+    body.textContent = '';
+    const items = log.segs.slice(Math.max(plateFrom, log.segs.length - 3)).map(s => {
+      const same = s.from === s.to;
+      return { top: same ? s.src : s.tgt, src: same ? '' : s.src, rescued: s.rescued, from: s.from, to: s.to };
+    });
+    if (ses.liveSrc) {
+      const same = ses.from === ses.to;
+      items.push({ top: same ? ses.liveSrc : ses.liveTgt, src: same ? '' : ses.liveSrc, live: true, from: ses.from, to: ses.to });
+    }
+    if (!items.length) { body.append(invitation()); return; }
+    let head = items.length - 1;                      /* the newest line that has a translation is the headline */
+    while (head > 0 && !items[head].top) head--;
+    items.forEach((it, i) => {
+      const cap = document.createElement('div');
+      cap.className = 'cap' + (i < head ? ' past' : '') + (it.live ? ' live' : '') + (it.rescued ? ' rescued' : '') + (it.top ? '' : ' bare');
+      if (it.top) { const p = document.createElement('p'); p.className = 'cap-zh'; p.lang = htmlLang(it.to); p.textContent = it.top; cap.append(p); }
+      if (it.src) { const p = document.createElement('p'); p.className = 'cap-src'; p.lang = htmlLang(it.from); p.textContent = it.src; cap.append(p); }
+      body.append(cap);
+    });
+  }
+  function paintEngine() {
+    const label = engineNow ? t('engine.' + engineNow) : '';
+    els.plateEngine.textContent = label; els.tEngine.textContent = label;
+  }
+  function paintShield() {
+    els.shieldFrom.textContent = shortCode(S.from); els.shieldTo.textContent = shortCode(S.to);
+  }
+  function paintState() { els.plateState.textContent = t('state.' + ses.phase); }
+
+  /* ── Listening: what the recognizer tells us ── */
+  const squash = s => String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  function sameWords(a, b) {
+    a = squash(a); b = squash(b);
+    if (!a || !b) return false;
+    const short = a.length <= b.length ? a : b, long = a.length <= b.length ? b : a;
+    return long.startsWith(short) && short.length >= long.length * 0.8;
+  }
+  function tail(text, max) {                /* the end of a long passage, cut at a word */
+    if (text.length <= max) return text;
+    const cut = text.length - max, space = text.indexOf(' ', cut);
+    return text.slice(space > -1 && space - cut < 40 ? space + 1 : cut);
+  }
+  function onLive(text) {
+    ses.liveSrc = text ? C.tidy(C.applyFixes(text, glossary)) : '';
+    if (!ses.liveSrc) { translator.cancelLive(); renderPlate(); return; }
+    heardWords();
+    renderPlate();
+    if (ses.from === ses.to) return;
+    translator.live(tail(ses.liveSrc, 320), ses.from, ses.to, r => {
+      if (!ses.liveSrc || !r.text) return;
+      ses.liveTgt = r.text; ses.liveFor = r.source;
+      renderPlate();
+    });
+  }
+  function onCommit(c) {
+    const src = C.tidy(C.applyFixes(c.text, glossary));
+    if (!src) return;
+    heardWords();
+    const seg = {
+      id: ++seq, t0: Math.max(0, Math.round(c.t0 + ses.offset - ses.lead)), t1: Math.round(c.t1 + ses.offset),
+      src, tgt: '', engine: null, rescued: !!c.rescued, from: ses.from, to: ses.to, media: ses.kind === 'file', pending: false, failed: false,
+    };
+    /* the live translation of the same words stands in until the final one arrives */
+    if (!c.rescued && ses.liveTgt && sameWords(ses.liveFor, src)) seg.tgt = ses.liveTgt;
+    ses.liveTgt = ''; ses.liveFor = '';
+    log.segs.push(seg);
+    addRow(seg); renderPlate(); saveLogSoon();
+    translateSeg(seg);
+    if (C.scriptMismatch(seg.src, seg.from)) {
+      if (++ses.odd >= 2 && !ses.told.odd) { ses.told.odd = true; notice(t('n.mismatch', { lang: langName(seg.from) }), { kind: 'info', key: 'odd' }); }
+    } else ses.odd = 0;
+  }
+  function paintSeg(seg) { paintRow(seg); renderPlate(); }
+  function translateSeg(seg) {
+    if (seg.from === seg.to) return;
+    seg.pending = true; seg.failed = false;
+    translator.final(seg.src, seg.from, seg.to).then(r => {
+      seg.pending = false;
+      if (r.engine || r.text) {
+        seg.tgt = r.text; seg.engine = r.engine;
+        r.refine.then(better => { if (better) { seg.tgt = better.text; seg.engine = better.engine; paintSeg(seg); saveLogSoon(); } });
+        clearNotice('tr');
+        retryFailed();
+      } else {
+        seg.failed = true;
+        if (S.engine === 'device') notice(t('n.trNeed', { pair: pairName(seg.from, seg.to) }), { kind: 'warn', key: 'tr', act: t('settings'), fn: openSettings });
+        else notice(t('n.trNet'), { kind: 'warn', key: 'tr', ms: 9000 });
+      }
+      paintSeg(seg); saveLogSoon();
+    });
+  }
+  function retryFailed() {
+    let n = 0;
+    for (const s of log.segs) if (s.failed && !s.pending && n++ < 8) translateSeg(s);
+  }
+  function heardWords() {
+    ses.wordAt = Date.now();
+    if (ses.told.words) { ses.told.words = false; clearNotice('words'); }
+  }
+  function onState(s) {
+    ses.phase = s;
+    els.app.dataset.phase = s;
+    if (s === 'idle') finish();
+    paintControls(); renderPlate();
+  }
+  function onError(e) {
+    if (!e.fatal) { notice(t('n.retry'), { kind: 'info', key: 'net', ms: 6000 }); return; }
+    const known = ['not-allowed', 'service-not-allowed', 'language-not-supported', 'audio-capture', 'network', 'source-ended', 'start-failed'];
+    notice(known.includes(e.code) ? t('n.err.' + e.code, { lang: langName(ses.from) }) : t('n.err.other', { code: e.code }), { kind: 'warn' });
+  }
+
+  /* ── Sound level and "is anything arriving" ── */
+  function startMeter(cap) {
+    stopMeter();
+    let analyser = cap.analyser || null, ctx = null;
+    if (!analyser && cap.track) {
+      try {
+        ctx = new AudioContext();
+        analyser = ctx.createAnalyser(); analyser.fftSize = 512;
+        ctx.createMediaStreamSource(new MediaStream([cap.track])).connect(analyser);      /* a tap: nothing is sent to the speakers */
+      } catch (e) { analyser = null; }
+    }
+    if (!analyser) return;
+    const buf = new Uint8Array(analyser.fftSize);
+    const timer = setInterval(() => {
+      analyser.getByteTimeDomainData(buf);
+      let sum = 0;
+      for (let i = 0; i < buf.length; i++) { const x = (buf[i] - 128) / 128; sum += x * x; }
+      const rms = Math.sqrt(sum / buf.length);
+      if (rms > 0.012) ses.soundAt = Date.now();
+      els.meter.dataset.level = String(Math.min(5, Math.round(rms * 28)));
+      watchQuiet();
+    }, 130);
+    ses.meter = { timer, ctx };
+  }
+  function stopMeter() {
+    if (!ses.meter) return;
+    clearInterval(ses.meter.timer);
+    if (ses.meter.ctx) ses.meter.ctx.close().catch(() => {});
+    ses.meter = null;
+    els.meter.dataset.level = '0';
+  }
+  function watchQuiet() {
+    if (ses.phase !== 'listening') return;
+    const now = Date.now();
+    if (ses.kind === 'file' && els.mediaEl.paused) { ses.soundAt = now; ses.wordAt = now; return; }
+    if (now - ses.soundAt > 9000) {
+      if (!ses.told.quiet) { ses.told.quiet = true; notice(t('n.quiet.' + ses.kind), { kind: 'info', key: 'quiet' }); }
+    } else if (ses.told.quiet) { ses.told.quiet = false; clearNotice('quiet'); }
+    if (now - ses.wordAt > 14000 && now - ses.soundAt < 1500 && !ses.told.words && !ses.told.wordsOnce) {
+      ses.told.words = true; ses.told.wordsOnce = true;
+      notice(t('n.noWords', { lang: langName(ses.from) }), { kind: 'info', key: 'words' });
+    }
+  }
+  async function holdAwake() {
+    if (!S.wake || !('wakeLock' in navigator) || ses.wake) return;
+    try { ses.wake = await navigator.wakeLock.request('screen'); ses.wake.addEventListener('release', () => { ses.wake = null; }); } catch (e) { ses.wake = null; }
+  }
+  function releaseAwake() { if (ses.wake) { ses.wake.release().catch(() => {}); ses.wake = null; } }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ses.phase !== 'idle') holdAwake(); });
+
+  /* ── Sound sources ── */
+  async function captureSystem() {
+    if (!HAS_DISPLAY) throw coded('no-display');
+    const stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: { ideal: 1 }, width: { ideal: 640 }, height: { ideal: 360 } },      /* Chrome insists on video; it is not used */
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: false },
+      systemAudio: 'include', windowAudio: 'system', selfBrowserSurface: 'exclude', surfaceSwitching: 'include', monitorTypeSurfaces: 'include',
+    });
+    const track = stream.getAudioTracks()[0];
+    if (!track) { stream.getTracks().forEach(x => x.stop()); throw coded('no-audio'); }
+    for (const v of stream.getVideoTracks()) v.enabled = false;      /* kept alive so the share stays up, but no frames are produced */
+    return {
+      track, clock: () => performance.now(), isAlive: () => track.readyState === 'live',
+      stop() { stream.getTracks().forEach(x => x.stop()); },
+      onEnded(fn) { for (const x of stream.getTracks()) x.addEventListener('ended', fn); },
+    };
+  }
+  async function captureMic() {
+    if (!TRACK_OK) return { track: undefined, clock: () => performance.now(), isAlive: null, stop() {} };      /* older browsers: the recognizer opens the default microphone itself */
+    const ask = id => navigator.mediaDevices.getUserMedia({ audio: Object.assign({ echoCancellation: true, noiseSuppression: true, autoGainControl: true }, id ? { deviceId: { exact: id } } : {}) });
+    let stream;
+    try { stream = await ask(S.micId); }
+    catch (e) {
+      if (!S.micId || (e.name !== 'OverconstrainedError' && e.name !== 'NotFoundError')) throw e;
+      S.micId = ''; saveSettings();                    /* the chosen microphone is gone: use the default one */
+      stream = await ask('');
+    }
+    const track = stream.getAudioTracks()[0];
+    return {
+      track, clock: () => performance.now(), isAlive: () => track.readyState === 'live',
+      stop() { stream.getTracks().forEach(x => x.stop()); },
+      onEnded(fn) { track.addEventListener('ended', fn); },
+    };
+  }
+  /* A media file plays through WebAudio: one branch feeds the recognizer, one the speakers. */
+  const media = { ready: false, name: '', url: null, ctx: null, node: null, dest: null, gain: null, analyser: null };
+  function ensureGraph() {
+    if (media.ctx) return;
+    const ctx = media.ctx = new AudioContext();
+    media.node = ctx.createMediaElementSource(els.mediaEl);
+    media.dest = ctx.createMediaStreamDestination();
+    media.node.connect(media.dest);
+    media.analyser = ctx.createAnalyser(); media.analyser.fftSize = 512;
+    media.node.connect(media.analyser);
+    media.gain = ctx.createGain();
+    media.node.connect(media.gain);
+    if (!FORCE_MUTE) media.gain.connect(ctx.destination);
+    /* a floor far below hearing keeps the stream flowing through silence; it only reaches the recognizer */
+    const floor = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = floor.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * 0.0008;
+    const hum = ctx.createBufferSource(); hum.buffer = floor; hum.loop = true; hum.connect(media.dest); hum.start();
+    applyAudible();
+  }
+  function applyAudible() { if (media.gain) media.gain.gain.value = !FORCE_MUTE && S.audible ? 1 : 0; }
+  function setMedia(blob, name) {
+    stop();
+    const el = els.mediaEl;
+    ensureGraph();                       /* before anything can play, so sound only goes where the graph sends it */
+    if (media.url) URL.revokeObjectURL(media.url);
+    media.url = URL.createObjectURL(blob);
+    media.name = name; media.ready = false;
+    el.src = media.url;
+    els.fileName.textContent = name;
+    els.drop.hidden = true; els.player.hidden = false;
+    paintControls(); paintPlayer();
+  }
+  async function captureFile() {
+    if (!media.ready) throw coded('no-file');
+    const el = els.mediaEl;
+    ensureGraph();
+    await media.ctx.resume();
+    if (el.ended || (el.duration && el.currentTime >= el.duration - 0.05)) el.currentTime = 0;
+    const offset = el.currentTime * 1000;
+    await el.play();
+    return {
+      track: media.dest.stream.getAudioTracks()[0], analyser: media.analyser, offset,
+      clock: () => el.currentTime * 1000,                 /* captions are timed by the file, not by the wall clock */
+      isAlive: () => true, stop() { el.pause(); },
+    };
+  }
+  function captureMessage(e, kind) {
+    const code = e && e.code, name = e && e.name;
+    if (code === 'no-audio') return t('n.noAudio');
+    if (code === 'no-file') return t('file.none');
+    if (code === 'no-display') return t('n.noDisplay');
+    if (kind === 'system') return name === 'NotAllowedError' || name === 'AbortError' ? t('n.cancelled') : t('n.noDisplay');
+    if (kind === 'mic') return name === 'NotAllowedError' || name === 'SecurityError' ? t('n.micDenied') : t('n.micMissing');
+    return t('file.bad');
+  }
+
+  /* ── Start and stop ── */
+  async function go() {
+    if (S.source === 'text' || ses.opening) return;
+    if (ses.phase !== 'idle') { stop(); return; }
+    ses.opening = true;
+    clearNotice();
+    try { await begin(S.source); } finally { ses.opening = false; paintControls(); }
+  }
+  async function begin(kind) {
+    if (!SR) { notice(t('n.noSR'), { kind: 'warn' }); return; }
+    if (!TRACK_OK && kind !== 'mic') { notice(t('n.noTrack'), { kind: 'warn' }); return; }
+    const from = S.from;
+    let local = false, localMissing = false;
+    if (S.localSR && typeof SR.available === 'function') {
+      try { local = (await SR.available({ langs: [C.lang(from).sr], processLocally: true })) === 'available'; } catch (e) { local = false; }
+      localMissing = !local;
+    }
+    let cap;
+    try { cap = kind === 'system' ? await captureSystem() : kind === 'mic' ? await captureMic() : await captureFile(); }
+    catch (e) { notice(captureMessage(e, kind), { kind: 'warn' }); return; }
+    if (localMissing) notice(t('n.localMissing', { lang: langName(from) }), { kind: 'info', ms: 8000 });
+    if (!log.started) log.started = Date.now();
+    const now = Date.now();
+    Object.assign(ses, {
+      kind, cap, from, to: S.to, liveSrc: '', liveTgt: '', liveFor: '', odd: 0, told: {}, soundAt: now, wordAt: now,
+      offset: kind === 'file' ? cap.offset : now - log.started, lead: kind === 'file' ? 400 : 0,      /* the recognizer runs about 0.4 s behind the sound */
+    });
+    ses.local = local;
+    ses.listener = C.createListener({ SR, now: cap.clock, onLive, onCommit, onState, onError });
+    if (cap.onEnded) cap.onEnded(() => { if (ses.cap === cap && ses.phase !== 'idle' && ses.phase !== 'stopping') { notice(t('n.shareEnded'), { kind: 'info' }); stop(); } });
+    ses.listener.start({ lang: C.lang(from).sr, track: cap.track, local, isAlive: cap.isAlive });
+    startMeter(cap);
+    holdAwake();
+  }
+  function stop() {
+    if (ses.phase === 'idle' || !ses.listener) return;
+    if (ses.kind === 'file') els.mediaEl.pause();
+    ses.listener.stop();
+  }
+  function finish() {
+    if (ses.cap) { try { ses.cap.stop(); } catch (e) { /* already stopped */ } }
+    stopMeter(); releaseAwake();
+    if (translator) translator.cancelLive();
+    ses.cap = null; ses.listener = null; ses.liveSrc = ''; ses.liveTgt = ''; ses.liveFor = '';
+    clearNotice('quiet'); clearNotice('words'); clearNotice('net');
+  }
+
+  /* ── Media player ── */
+  const clockText = sec => { sec = Math.max(0, Math.floor(sec || 0)); return Math.floor(sec / 60) + ':' + two(sec % 60); };
+  let seeking = false;
+  function paintPlayer() {
+    const el = els.mediaEl;
+    els.btnPlay.innerHTML = icon(el.paused ? 'play' : 'pause');
+    els.playerTime.textContent = clockText(el.currentTime) + ' / ' + clockText(el.duration);
+    if (!seeking && el.duration) els.seek.value = String(Math.round(el.currentTime / el.duration * 1000));
+  }
+  function wireMedia() {
+    const el = els.mediaEl;
+    el.addEventListener('loadedmetadata', () => { media.ready = true; els.player.classList.toggle('audio-only', !el.videoWidth); paintPlayer(); paintControls(); renderPlate(); });
+    el.addEventListener('error', () => {
+      if (!el.getAttribute('src')) return;
+      media.ready = false; els.player.hidden = true; els.drop.hidden = false;
+      notice(t('file.bad'), { kind: 'warn' }); paintControls(); renderPlate();
+    });
+    for (const ev of ['timeupdate', 'play', 'pause', 'durationchange']) el.addEventListener(ev, paintPlayer);
+    el.addEventListener('ended', () => {
+      paintPlayer();
+      setTimeout(() => { if (ses.kind === 'file' && ses.phase !== 'idle' && el.ended) stop(); }, 2500);     /* room for the last sentence */
+    });
+    els.btnPlay.addEventListener('click', () => {
+      if (ses.phase === 'idle') { go(); return; }
+      if (el.paused) el.play().catch(() => {}); else el.pause();
+    });
+    els.seek.addEventListener('input', () => { seeking = true; if (el.duration) el.currentTime = el.duration * (+els.seek.value) / 1000; });
+    els.seek.addEventListener('change', () => { seeking = false; });
+    els.chkAudible.checked = !FORCE_MUTE && S.audible;
+    els.chkAudible.disabled = FORCE_MUTE;
+    els.chkAudible.addEventListener('change', () => { S.audible = els.chkAudible.checked; saveSettings(); applyAudible(); });
+    const take = file => { if (file) setMedia(file, file.name); };
+    els.btnPick.addEventListener('click', () => els.filePick.click());
+    els.btnOtherFile.addEventListener('click', () => els.filePick.click());
+    els.filePick.addEventListener('change', () => { take(els.filePick.files[0]); els.filePick.value = ''; });
+    const zone = els.media;
+    zone.addEventListener('dragover', e => { e.preventDefault(); els.drop.classList.add('over'); });
+    zone.addEventListener('dragleave', () => els.drop.classList.remove('over'));
+    zone.addEventListener('drop', e => { e.preventDefault(); els.drop.classList.remove('over'); take(e.dataTransfer && e.dataTransfer.files[0]); });
+  }
+
+  /* ── Text mode ── */
+  const SIMPLIFIED_ONLY = /[们这为来时个说国会对发经现学还过进种样应关点开无问题机实产业电动长书见东车门马语认让请两气给从华么间边当没结觉听写买卖师岁张话该页飞饭钱铁银错队难风鱼鸟龙]/;
+  let detector;
+  function fromDetected(code) {
+    const c = String(code || '').toLowerCase();
+    if (/^zh-(hant|tw|hk|mo)/.test(c)) return 'zh-TW';
+    if (c === 'zh' || /^zh-(hans|cn|sg)/.test(c)) return 'zh-CN';
+    const base = c.split('-')[0];
+    for (const l of C.LANGS) if (l.cloud.toLowerCase() === base) return l.code;
+    return null;
+  }
+  async function detect(text) {
+    const sample = text.slice(0, 500);
+    if (detector === undefined) {
+      detector = null;
+      try {
+        if ('LanguageDetector' in self && (await self.LanguageDetector.availability()) === 'available') detector = await self.LanguageDetector.create();
+      } catch (e) { detector = null; }
+    }
+    if (detector) {
+      try {
+        const r = await detector.detect(sample);
+        if (r && r[0] && r[0].confidence >= 0.6) { const code = fromDetected(r[0].detectedLanguage); if (code) return code; }
+      } catch (e) { /* guess from the script instead */ }
+    }
+    if (/[぀-ヿ]/.test(sample)) return 'ja-JP';
+    if (/[가-힯]/.test(sample)) return 'ko-KR';
+    if (/\p{Script=Han}/u.test(sample)) return SIMPLIFIED_ONLY.test(sample) ? 'zh-CN' : 'zh-TW';
+    return null;
+  }
+  function paintTextPair(from, to) {
+    els.tShieldFrom.textContent = shortCode(from); els.tShieldTo.textContent = shortCode(to);
+  }
+  let textRun = 0, textTimer = null;
+  function textChanged() {
+    els.txtCount.textContent = t('text.count', { n: Array.from(els.txtIn.value.replace(/\s/g, '')).length });
+    clearTimeout(textTimer);
+    textTimer = setTimeout(translateText, 450);
+  }
+  async function translateText() {
+    const run = ++textRun;
+    const raw = els.txtIn.value;
+    clearNotice('text');
+    if (!raw.trim()) { els.txtOut.textContent = ''; paintTextPair(S.textFrom, S.to); return; }
+    let from = S.textFrom, to = S.to;
+    if (from === 'auto') {
+      const found = await detect(raw);
+      if (run !== textRun) return;
+      if (!found && S.engine === 'device') { els.txtOut.textContent = ''; notice(t('n.trDetect'), { kind: 'warn', key: 'text' }); return; }
+      from = found || 'auto';
+    }
+    if (from === to) {                     /* already in the target language: translate the other way */
+      const alt = to === 'en-US' ? 'zh-TW' : 'en-US';
+      notice(t('text.flip', { to: langName(to), alt: langName(alt) }), { kind: 'info', key: 'text', ms: 7000 });
+      to = alt;
+    }
+    paintTextPair(from, to);
+    const parts = C.splitForTranslation(raw);
+    const out = parts.map(p => (p.text.trim() ? null : p.text));
+    const paint = () => {
+      if (run !== textRun) return;
+      els.txtOut.lang = htmlLang(to);
+      els.txtOut.textContent = parts.map((p, i) => (out[i] == null ? '…' : out[i]) + p.glue).join('');
+    };
+    paint();
+    let failed = false, next = 0;
+    const worker = async () => {
+      for (;;) {
+        const i = next++;
+        if (i >= parts.length || run !== textRun) return;
+        if (out[i] != null) continue;
+        const indent = parts[i].text.match(/^\s*/)[0];
+        const r = await translator.final(parts[i].text, from, to);
+        if (run !== textRun) return;
+        if (r.engine || r.text) {
+          out[i] = indent + r.text;
+          r.refine.then(better => { if (better && run === textRun) { out[i] = indent + better.text; paint(); } });
+        } else { out[i] = ''; failed = true; }
+        if (from === 'auto' && detectedByCloud) paintTextPair(fromDetected(detectedByCloud) || 'auto', to);
+        paint();
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    if (failed && run === textRun) {
+      if (S.engine === 'device') notice(t('n.trNeed', { pair: pairName(from, to) }), { kind: 'warn', key: 'text', act: t('settings'), fn: openSettings });
+      else notice(t('n.trNet'), { kind: 'warn', key: 'text' });
+    }
+  }
+
+  /* ── Copy, export, clear ── */
+  async function copyText(text) {
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; }
+    catch (e) {                           /* no clipboard permission, or a sandboxed frame */
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.cssText = 'position:fixed;left:-9999px;top:0';
+      document.body.append(ta); ta.select();
+      try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
+      ta.remove();
+    }
+    notice(t(ok ? 'copied' : 'copyFail'), { kind: 'info', key: 'copy', ms: 2400 });
+  }
+  function download(name, text) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+    a.download = name;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+  function exportMeta() {
+    const allMedia = log.segs.every(s => s.media);
+    const onePair = log.segs.every(s => s.from === log.segs[0].from && s.to === log.segs[0].to);
+    const d = new Date(log.started || Date.now());
+    const stamp = d.getFullYear() + two(d.getMonth() + 1) + two(d.getDate()) + '-' + two(d.getHours()) + two(d.getMinutes());
+    const stem = allMedia && media.name ? media.name.replace(/\.[^.]+$/, '') : 'instant-translate_' + stamp;
+    return {
+      stem, first: log.segs[0],
+      text: { title: allMedia && media.name ? media.name : t('appName'), started: allMedia ? null : log.started,
+        from: onePair ? langName(log.segs[0].from) : '', to: onePair ? langName(log.segs[0].to) : '', legend: t('legend') },
+    };
+  }
+  function bilingualText() { return C.toBilingualText(log.segs, exportMeta().text); }
+  function exportAs(kind) {
+    if (!log.segs.length) { notice(t('nothing'), { kind: 'info', ms: 3000 }); return; }
+    const m = exportMeta();
+    if (kind === 'txt') download(m.stem + '.txt', bilingualText());
+    else if (kind === 'srt-tgt') download(m.stem + '.' + m.first.to + '.srt', '﻿' + C.toSRT(log.segs, 'tgt'));
+    else if (kind === 'srt-both') download(m.stem + '.bilingual.srt', '﻿' + C.toSRT(log.segs, 'both'));
+    else download(m.stem + '.' + m.first.from + '.srt', '﻿' + C.toSRT(log.segs, 'src'));
+  }
+  function clearLog() {
+    if (!log.segs.length) return;
+    const kept = { started: log.started, segs: log.segs };
+    log.segs = [];
+    if (ses.phase === 'idle') log.started = null;
+    plateFrom = 0;
+    renderLog(); renderPlate(); saveLogSoon();
+    notice(t('cleared'), {
+      kind: 'info', key: 'clear', ms: 10000, act: t('undo'),
+      fn: () => { log.started = kept.started; log.segs = kept.segs.concat(log.segs); renderLog(); renderPlate(); saveLogSoon(); clearNotice('clear'); },
+    });
+  }
+
+  /* ── Floating captions: the plate in a window that stays on top ── */
+  async function toggleFloat() {
+    if (pip) { pip.close(); return; }
+    if (!('documentPictureInPicture' in window)) { notice(t('float.no'), { kind: 'warn' }); return; }
+    let win;
+    try { win = await window.documentPictureInPicture.requestWindow({ width: 760, height: 250 }); } catch (e) { return; }
+    pip = win;
+    const d = win.document;
+    const style = d.createElement('style'); style.textContent = els['it-style'].textContent; d.head.append(style);
+    d.title = t('float');
+    d.body.className = 'floating';
+    d.body.append(els.plate);
+    els.plateAway.hidden = false;
+    applyLook();
+    win.addEventListener('pagehide', () => {
+      els.plateSlot.prepend(els.plate);
+      els.plateAway.hidden = true;
+      pip = null;
+      paintControls();
+    });
+    paintControls();
+  }
+
+  /* ── Painting the controls ── */
+  function optionLabel(l) { const a = S.ui === 'zh' ? l.zh : l.en; return a === l.name ? a : a + '  ' + l.name; }
+  function fillLanguages() {
+    const text = S.source === 'text';
+    els.selFrom.textContent = '';
+    if (text) els.selFrom.append(new Option(t('auto'), 'auto'));
+    for (const l of C.LANGS) els.selFrom.append(new Option(optionLabel(l), l.code));
+    els.selFrom.value = text ? S.textFrom : S.from;
+    els.selTo.textContent = '';
+    for (const l of C.LANGS) els.selTo.append(new Option(optionLabel(l), l.code));
+    els.selTo.value = S.to;
+  }
+  function applyLook() {
+    for (const d of pip ? [document, pip.document] : [document]) {
+      const r = d.documentElement;
+      r.dataset.plate = S.plate; r.dataset.capfont = S.capFont; r.dataset.capsize = S.capSize;
+      r.lang = S.ui === 'zh' ? 'zh-Hant' : 'en';
+    }
+    els.plate.dataset.showsrc = S.showSrc ? '1' : '0';
+    document.title = t('appName');
+  }
+  function paintControls() {
+    const src = S.source, running = ses.phase !== 'idle';
+    els.app.dataset.source = src;
+    for (const b of els.sources.children) b.setAttribute('aria-selected', String(b.dataset.source === src));
+    els.media.hidden = src !== 'file';
+    els.plateSlot.hidden = src === 'text';
+    els.textPane.hidden = src !== 'text';
+    els.btnGo.hidden = src === 'text'; els.btnFloat.hidden = src === 'text';
+    els.lblFrom.textContent = t(src === 'text' ? 'from.text' : 'from.speech');
+    els.btnGoLabel.textContent = !running ? t(src === 'file' ? 'go.file' : 'go.listen') : ses.phase === 'stopping' ? t('go.stopping') : t('go.stop');
+    els.btnGoIcon.innerHTML = icon(running ? 'stop' : 'play');
+    els.btnGo.disabled = ses.phase === 'stopping' || (!running && src === 'file' && !media.ready);
+    els.btnFloatLabel.textContent = t(pip ? 'float.on' : 'float');
+    els.btnFloat.setAttribute('aria-pressed', String(!!pip));
+    paintShield(); paintState();
+  }
+  function paintEverything() {
+    paintWords(document);
+    applyLook(); fillLanguages(); paintControls(); paintEngine(); paintSettings(); paintHelp();
+    renderLog(); renderPlate(); paintPlayer();
+    els.txtOut.dataset.empty = t('text.empty');
+    els.seek.setAttribute('aria-label', t('player.play'));
+    textChanged();
+  }
+  function setSource(kind) {
+    if (kind === S.source) return;
+    stop();
+    S.source = kind; saveSettings();
+    clearNotice();
+    fillLanguages(); paintControls(); renderPlate();
+    if (kind === 'text') translateText();
+    else if (!SR) notice(t('n.noSR'), { kind: 'warn' });
+    else if (!TRACK_OK && kind !== 'mic') notice(t('n.noTrack'), { kind: 'warn' });
+  }
+
+  /* ── Glossary sheet ── */
+  function openGlossary() {
+    els.glossaryText.value = store.get('glossary', '') || '';
+    els.chkTw.checked = !!S.twFix;
+    els.dlgGlossary.showModal();
+  }
+  function saveGlossary() {
+    const text = els.glossaryText.value;
+    if (!store.set('glossary', text)) tellStorage();
+    S.twFix = els.chkTw.checked; saveSettings();
+    rebuildGlossary();
+    els.dlgGlossary.close();
+    const own = C.parseGlossary(text);
+    notice(t('g.saved', { n: own.protect.length, m: own.fixes.length }), { kind: 'info', ms: 5000 });
+    if (S.source === 'text') translateText();
+  }
+
+  /* ── Settings sheet ── */
+  function paintSettings() {
+    for (const g of els.dlgSettings.querySelectorAll('.seg[data-set]')) for (const b of g.children) b.setAttribute('aria-pressed', String(S[g.dataset.set] === b.dataset.v));
+    for (const c of els.dlgSettings.querySelectorAll('input[data-set]')) c.checked = !!S[c.dataset.set];
+    els.engineHint.textContent = t('s.engine.' + S.engine + '.hint');
+  }
+  function setOption(key, value) {
+    S[key] = value; saveSettings();
+    if (key === 'ui') paintEverything();
+    if (key === 'engine') { makeTranslator(); retryFailed(); if (S.source === 'text') translateText(); }
+    if (key === 'keepLog') { if (value) saveLogSoon(); else store.set('log', null); }
+    if (key === 'wake') { if (value && ses.phase !== 'idle') holdAwake(); else if (!value) releaseAwake(); }
+    applyLook(); paintSettings(); renderPlate();
+    if (key === 'ui' || key === 'engine') refreshDevice();
+    if (key === 'ui' || key === 'localSR') refreshLocal();
+  }
+  async function refreshDevice() {
+    const line = els.deviceStatus, btn = els.btnDeviceGet;
+    btn.hidden = true;
+    if (!HAS_TRANSLATOR) { line.textContent = t('dev.none'); return; }
+    const from = S.source === 'text' && S.textFrom !== 'auto' ? S.textFrom : S.from, to = S.to;
+    const pair = pairName(from, to);
+    if (from === to) { line.textContent = ''; return; }
+    const a = C.lang(from).device, b = C.lang(to).device;
+    let state;
+    try { state = await self.Translator.availability({ sourceLanguage: a, targetLanguage: b }); } catch (e) { state = 'unavailable'; }
+    line.textContent = t('dev.' + (['available', 'downloadable', 'downloading'].includes(state) ? state : 'unavailable'), { pair });
+    if (state !== 'downloadable' && state !== 'downloading') return;
+    btn.hidden = false; btn.textContent = t('dev.get');
+    btn.onclick = async () => {              /* the user's own click starts the download */
+      btn.hidden = true;
+      try {
+        const model = await self.Translator.create({
+          sourceLanguage: a, targetLanguage: b,
+          monitor(m) { m.addEventListener('downloadprogress', e => { line.textContent = t('dev.progress', { p: Math.round((e.loaded || 0) * 100) }); }); },
+        });
+        deviceModels.set(a + '|' + b, Promise.resolve(model));
+        translator.resetDevice();
+        retryFailed();
+      } catch (e) { line.textContent = t('dev.failed'); btn.hidden = false; return; }
+      refreshDevice();
+    };
+  }
+  async function refreshLocal() {
+    const line = els.localStatus, btn = els.btnLocalGet, box = els.chkLocalSR;
+    btn.hidden = true;
+    if (!SR || typeof SR.available !== 'function') { line.textContent = t('lsr.none'); box.disabled = true; return; }
+    box.disabled = false;
+    const name = langName(S.from), langs = [C.lang(S.from).sr];
+    let state;
+    try { state = await SR.available({ langs, processLocally: true }); } catch (e) { state = 'unavailable'; }
+    line.textContent = t('lsr.' + (['available', 'downloadable', 'downloading'].includes(state) ? state : 'unavailable'), { lang: name });
+    if (state !== 'downloadable' || typeof SR.install !== 'function') return;
+    btn.hidden = false; btn.textContent = t('lsr.get');
+    btn.onclick = async () => {
+      btn.hidden = true; line.textContent = t('lsr.downloading', { lang: name });
+      let ok = false;
+      try { ok = await SR.install({ langs, processLocally: true }); } catch (e) { ok = false; }
+      if (!ok) { line.textContent = t('lsr.failed'); btn.hidden = false; return; }
+      refreshLocal();
+    };
+  }
+  async function fillMics() {
+    const sel = els.selMic;
+    sel.textContent = '';
+    sel.append(new Option(t('s.mic.default'), ''));
+    try {
+      const list = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications');
+      list.forEach((d, i) => sel.append(new Option(d.label || t('s.mic.unnamed', { n: i + 1 }), d.deviceId)));
+    } catch (e) { /* the default entry is enough */ }
+    sel.value = S.micId;
+    if (sel.value !== S.micId) sel.value = '';
+  }
+  function openSettings() {
+    paintSettings(); refreshDevice(); refreshLocal(); fillMics();
+    els.dlgSettings.showModal();
+  }
+  function paintHelp() {
+    els.helpList.textContent = '';
+    for (let i = 1; i <= 8; i++) {
+      const li = document.createElement('li'), b = document.createElement('b'), s = document.createElement('span');
+      b.textContent = t('h.' + i + '.b'); s.textContent = t('h.' + i + '.s');
+      li.append(b, s); els.helpList.append(li);
+    }
+  }
+
+  /* ── Wiring ── */
+  els.sources.addEventListener('click', e => { const b = e.target.closest('.src'); if (b) setSource(b.dataset.source); });
+  els.btnGo.addEventListener('click', go);
+  els.btnFloat.addEventListener('click', toggleFloat);
+  els.btnFloatBack.addEventListener('click', () => { if (pip) pip.close(); });
+  els.noticeClose.addEventListener('click', () => clearNotice());
+  els.noticeAct.addEventListener('click', () => { const fn = noticeFn; if (fn) fn(); });
+  els.selFrom.addEventListener('change', () => {
+    if (S.source === 'text') { S.textFrom = els.selFrom.value; saveSettings(); translateText(); return; }
+    S.from = els.selFrom.value; saveSettings();
+    if (ses.phase !== 'idle' && ses.phase !== 'stopping' && ses.listener && ses.cap) {      /* a new spoken language, same session */
+      ses.from = S.from; ses.odd = 0; ses.told.odd = false; clearNotice('odd');
+      ses.listener.start({ lang: C.lang(S.from).sr, track: ses.cap.track, local: false, isAlive: ses.cap.isAlive });
+    }
+    paintShield(); renderPlate();
+  });
+  els.selTo.addEventListener('change', () => {
+    S.to = els.selTo.value; saveSettings();
+    ses.to = S.to;
+    rebuildGlossary(); paintShield(); renderPlate();
+    if (S.source === 'text') translateText();
+  });
+  els.btnGlossary.addEventListener('click', openGlossary);
+  els.btnGSave.addEventListener('click', saveGlossary);
+  els.btnGCancel.addEventListener('click', () => els.dlgGlossary.close());
+  els.btnGImport.addEventListener('click', () => els.gFile.click());
+  els.gFile.addEventListener('change', async () => {
+    const f = els.gFile.files[0];
+    els.gFile.value = '';
+    if (!f) return;
+    const text = await f.text();
+    const cur = els.glossaryText.value.trim();
+    els.glossaryText.value = (cur ? cur + '\n' : '') + text.replace(/^﻿/, '');
+  });
+  els.btnGExport.addEventListener('click', () => download('glossary.txt', els.glossaryText.value));
+  els.btnSettings.addEventListener('click', openSettings);
+  els.btnSClose.addEventListener('click', () => els.dlgSettings.close());
+  els.dlgSettings.addEventListener('click', e => { const b = e.target.closest('.seg[data-set] button'); if (b) setOption(b.parentElement.dataset.set, b.dataset.v); });
+  els.dlgSettings.addEventListener('change', e => {
+    const c = e.target.closest('input[data-set]');
+    if (c) setOption(c.dataset.set, c.checked);
+    else if (e.target === els.selMic) { S.micId = els.selMic.value; saveSettings(); }
+  });
+  els.btnHelp.addEventListener('click', () => els.dlgHelp.showModal());
+  els.btnHClose.addEventListener('click', () => els.dlgHelp.close());
+  for (const d of [els.dlgGlossary, els.dlgSettings, els.dlgHelp]) d.addEventListener('click', e => { if (e.target === d) d.close(); });     /* a click on the backdrop */
+  els.btnCopyAll.addEventListener('click', () => { if (log.segs.length) copyText(bilingualText()); else notice(t('nothing'), { kind: 'info', ms: 3000 }); });
+  els.btnClear.addEventListener('click', clearLog);
+  const closeMenu = () => { els.exportMenu.hidden = true; els.btnExport.setAttribute('aria-expanded', 'false'); };
+  els.btnExport.addEventListener('click', e => {
+    e.stopPropagation();
+    const open = els.exportMenu.hidden;
+    els.exportMenu.hidden = !open; els.btnExport.setAttribute('aria-expanded', String(open));
+    if (open) els.exportMenu.querySelector('button').focus();
+  });
+  els.exportMenu.addEventListener('click', e => { const b = e.target.closest('[data-export]'); if (b) { closeMenu(); exportAs(b.dataset.export); } });
+  document.addEventListener('click', closeMenu);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !els.exportMenu.hidden) { closeMenu(); els.btnExport.focus(); } });
+  els.txtIn.addEventListener('input', textChanged);
+  els.btnTxtClear.addEventListener('click', () => { els.txtIn.value = ''; textChanged(); els.txtIn.focus(); });
+  els.btnTxtCopy.addEventListener('click', () => { if (els.txtOut.textContent.trim()) copyText(els.txtOut.textContent); });
+  wireMedia();
+
+  /* ── Go ── */
+  rebuildGlossary();
+  makeTranslator();
+  paintEverything();
+  if (!storageWorks) tellStorage();
+  else if (!SR && S.source !== 'text') notice(t('n.noSR'), { kind: 'warn' });
+  else if (SR && !TRACK_OK && (S.source === 'system' || S.source === 'file')) notice(t('n.noTrack'), { kind: 'warn' });
+
+  /* Development hook, http only: ?file=tests/en.wav loads a media file that sits next to the page. */
+  const hook = qs.get('file');
+  if (hook && /^https?:$/.test(location.protocol) && /^[\w\-./]+$/.test(hook) && !hook.includes('..') && !hook.startsWith('/')) {
+    fetch(hook).then(r => (r.ok ? r.blob() : Promise.reject(new Error('missing'))))
+      .then(b => { if (S.source !== 'file') { S.source = 'file'; fillLanguages(); } setMedia(b, hook.split('/').pop()); renderPlate(); })
+      .catch(() => notice(t('file.bad'), { kind: 'warn' }));
+  }
+})();
+</script>
+</body>
+</html>
