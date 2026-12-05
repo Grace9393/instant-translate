@@ -23,6 +23,17 @@ The caption plate can float above other windows. A glossary keeps company, produ
 names from being translated and corrects words that are often misheard. Sixteen target languages
 are available; Traditional Chinese is the default.
 
+## Record and keep
+
+- **錄音 / Record** (next to the start button) records the sound of a Computer audio or
+  Microphone session while it is being captioned. It is off until you turn it on.
+- **紀錄 / Records** (top bar) lists every session that has ended: its transcript, and its
+  recording when Record was on. From there you can play the recording, download it (`.webm`),
+  download the transcript as text or as bilingual subtitles timed to the recording, or delete it.
+- Records live in this browser's own storage. Nothing is uploaded, and clearing the browser's
+  site data deletes them. Recording needs a desktop Chrome or Edge; a phone keeps transcripts
+  only.
+
 ## Requirements
 
 A recent Chrome or Edge on a desktop (built and tested on Chrome 158) for all four sources. One

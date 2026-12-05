@@ -232,6 +232,19 @@ dialog.sheet::backdrop { background: rgba(10, 11, 12, .62); }
 .help-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
 .help-list b { display: block; }
 .help-list span { color: var(--paint-dim); }
+/* Record toggle and the list of kept sessions */
+.ghost:disabled { cursor: default; opacity: .75; }
+.ghost.rec svg.ic { color: var(--signal); }
+.app[data-rec="on"] .ghost.rec { background: none; color: var(--paint); border-color: var(--signal); opacity: 1; }
+.saved-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.saved-item { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--asphalt); }
+.saved-title { margin: 0; font-weight: 600; }
+.saved-meta, .saved-first { margin: 0; color: var(--paint-dim); font-size: 14px; }
+.saved-first { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.saved-item audio { width: 100%; height: 38px; }
+.saved-acts { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; }
+.saved-acts .danger { margin-left: auto; color: var(--signal); text-decoration-color: currentColor; }
+.saved-used { color: var(--paint-dim); font-size: 14px; }
 
 @media (max-width: 920px) {
   .bar { flex-wrap: wrap; gap: 6px 14px; padding: 10px 14px 0; }
@@ -261,6 +274,7 @@ dialog.sheet::backdrop { background: rgba(10, 11, 12, .62); }
     </div>
     <div class="tools">
       <button class="tool" id="btnInstall" data-t-label="install" data-icon="download" hidden><span data-t="install"></span></button>
+      <button class="tool" id="btnSaved" data-t-label="saved" data-icon="archive"><span data-t="saved"></span></button>
       <button class="tool" id="btnGlossary" data-t-label="glossary" data-icon="book"><span data-t="glossary"></span></button>
       <button class="tool" id="btnSettings" data-t-label="settings" data-icon="sliders"><span data-t="settings"></span></button>
       <button class="tool" id="btnHelp" data-t-label="help" data-icon="help"><span data-t="help"></span></button>
@@ -272,6 +286,7 @@ dialog.sheet::backdrop { background: rgba(10, 11, 12, .62); }
     <span class="route-arrow" data-icon="arrow" aria-hidden="true"></span>
     <label class="pick"><span data-t="to"></span><select id="selTo"></select></label>
     <div class="route-go">
+      <button class="ghost rec" id="btnRec" data-icon="rec" aria-pressed="false"><span id="btnRecLabel"></span></button>
       <button class="ghost" id="btnFloat" data-icon="float" aria-pressed="false"><span id="btnFloatLabel"></span></button>
       <button class="go" id="btnGo"><span id="btnGoIcon" aria-hidden="true"></span><span id="btnGoLabel"></span></button>
     </div>
@@ -404,6 +419,7 @@ dialog.sheet::backdrop { background: rgba(10, 11, 12, .62); }
     <div class="field"><span data-t="s.ui"></span><div class="seg" data-set="ui">
       <button data-v="zh">中文</button><button data-v="en">English</button></div></div>
     <div class="field"><span data-t="s.keep"></span><label class="check"><input type="checkbox" data-set="keepLog"><span data-t="s.keep.on"></span></label></div>
+    <div class="field"><span data-t="s.save"></span><label class="check"><input type="checkbox" data-set="saveSessions"><span data-t="s.save.on"></span></label></div>
     <div class="field"><span data-t="s.wake"></span><label class="check"><input type="checkbox" data-set="wake"><span data-t="s.wake.on"></span></label></div>
 
     <div class="sheet-foot"><span class="grow"></span><button class="go small" id="btnSClose" data-t="done"></button></div>
@@ -415,6 +431,16 @@ dialog.sheet::backdrop { background: rgba(10, 11, 12, .62); }
     <h2 id="hTitle" data-t="h.title"></h2>
     <ul class="help-list" id="helpList"></ul>
     <div class="sheet-foot"><span class="grow"></span><button class="go small" id="btnHClose" data-t="done"></button></div>
+  </div>
+</dialog>
+
+<dialog class="sheet" id="dlgSaved" aria-labelledby="svTitle">
+  <div class="sheet-in">
+    <h2 id="svTitle" data-t="sv.title"></h2>
+    <p class="sheet-lead" id="savedLead"></p>
+    <ul class="saved-list" id="savedList"></ul>
+    <p class="sheet-lead" id="savedEmpty" hidden></p>
+    <div class="sheet-foot"><span class="saved-used" id="savedUsed"></span><span class="grow"></span><button class="go small" id="btnSvClose" data-t="done"></button></div>
   </div>
 </dialog>
 
@@ -1146,8 +1172,83 @@ const ITCore = (() => {
     return able.sources.includes('mic') ? 'mic' : 'text';
   }
 
+  /* ── Recording: the sound of a session, kept beside its lines ──────────── */
+  const REC_TYPES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+  function recordingType(supports) {
+    for (const type of REC_TYPES) { try { if (supports(type)) return type; } catch (e) { /* ask about the next one */ } }
+    return '';
+  }
+  const recordingExt = mime => (/mp4/.test(mime) ? 'm4a' : /ogg/.test(mime) ? 'ogg' : 'webm');
+  /* opt: { Recorder: the MediaRecorder class, stream, now }. stop() resolves with
+     { blob, mime, ms }, or null when nothing was recorded. */
+  function createRecorder(opt) {
+    const now = opt.now || (() => Date.now());
+    const parts = [];
+    let rec = null, mime = '', t0 = 0, done = null, ended = false, onEnded = null;
+    const result = () => {
+      if (!parts.length) return null;
+      const type = (rec && rec.mimeType) || mime;
+      return { blob: new Blob(parts, { type }), mime: type, ms: Math.max(0, Math.round(now() - t0)) };
+    };
+    function start() {
+      const R = opt.Recorder;
+      if (rec || !R || typeof R.isTypeSupported !== 'function') return false;
+      mime = recordingType(type => R.isTypeSupported(type));
+      if (!mime) return false;
+      try {
+        const r = new R(opt.stream, { mimeType: mime, audioBitsPerSecond: 48000 });      /* speech: about 0.4 MB a minute */
+        r.ondataavailable = e => { if (e.data && e.data.size > 0) parts.push(e.data); };
+        r.onstop = () => { ended = true; if (onEnded) onEnded(); };
+        r.onerror = () => { /* what was gathered so far is still handed back */ };
+        r.start(4000);
+        rec = r; t0 = now();
+        return true;
+      } catch (e) { rec = null; return false; }
+    }
+    function stop() {
+      if (done) return done;
+      if (!rec) return (done = Promise.resolve(null));
+      done = new Promise(resolve => {
+        if (ended || rec.state === 'inactive') { resolve(result()); return; }
+        onEnded = () => resolve(result());
+        try { rec.stop(); } catch (e) { resolve(result()); }
+      });
+      return done;
+    }
+    return { start, stop, active: () => !!rec && !ended };
+  }
+
+  /* ── Keeping a session ─────────────────────────────────────────────────── */
+  /* Line times are counted from the session's own start, so they line up with its recording. */
+  function sessionRecord(o) {
+    const audio = o.audio && o.audio.blob ? o.audio : null;
+    const lines = (o.segs || []).filter(s => s && s.src).map(s => ({
+      t0: s.media ? s.t0 : Math.max(0, s.t0 - o.offset), t1: s.media ? s.t1 : Math.max(0, s.t1 - o.offset),
+      src: s.src, tgt: s.tgt || '', rescued: !!s.rescued, from: s.from, to: s.to,
+    }));
+    if (!lines.length && !audio) return null;
+    return {
+      started: o.started, ended: o.ended, source: o.source, from: o.from, to: o.to, lines,
+      audio: audio ? audio.blob : null, audioType: audio ? audio.mime : '', audioBytes: audio ? audio.blob.size : 0, audioMs: audio ? audio.ms : 0,
+    };
+  }
+  function recordStem(started) {
+    const d = new Date(started);
+    return 'instant-translate_' + d.getFullYear() + pad(d.getMonth() + 1, 2) + pad(d.getDate(), 2) + '-' + pad(d.getHours(), 2) + pad(d.getMinutes(), 2);
+  }
+  function fileSize(bytes) {
+    const mb = bytes / 1048576;
+    if (mb < 1) return Math.round(bytes / 1024) + ' KB';
+    return (mb < 10 ? Math.round(mb * 10) / 10 : Math.round(mb)) + ' MB';
+  }
+  function spanLabel(ms) {
+    const s = Math.floor(Math.max(0, ms) / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
+    return (h ? h + ':' + pad(m, 2) : String(m)) + ':' + pad(s % 60, 2);
+  }
+
   return {
     abilities, pickSource,
+    recordingType, recordingExt, createRecorder, sessionRecord, recordStem, fileSize, spanLabel,
     LANGS, lang, clean, joinParts, tidy, scriptMismatch,
     parseGlossary, applyFixes, maskTerms, unmaskTerms,
     createTracker, createTranslator, splitForTranslation,
@@ -1164,6 +1265,7 @@ const ITCore = (() => {
   const qs = new URLSearchParams(location.search);
   /* ?mute=1 is the self-test switch: file audio is never wired to the speakers. */
   const FORCE_MUTE = qs.get('mute') === '1';
+  const REC_FILE = qs.get('rec') === '1';      /* development: lets a media file be recorded too, so recording can be tested in silence */
   const KEY = 'instantTranslate.v1.';
 
   /* ── Storage that cannot throw (sandboxed frame, blocked storage, full quota) ── */
@@ -1183,6 +1285,7 @@ const ITCore = (() => {
   const DEFAULTS = {
     ui: 'zh', source: 'system', from: 'en-US', to: 'zh-TW', textFrom: 'auto', engine: 'auto', localSR: false,
     capSize: 'm', capFont: 'hei', plate: 'green', showSrc: true, keepLog: true, audible: true, twFix: true, micId: '', wake: true,
+    record: false, saveSessions: true,
   };
   const S = Object.assign({}, DEFAULTS, store.get('settings', null) || {});
   for (const k of ['source', 'from', 'to', 'engine', 'ui']) if (qs.get(k)) S[k] = qs.get(k);
@@ -1206,6 +1309,15 @@ const ITCore = (() => {
       'float.no': '這個瀏覽器不支援浮動視窗，需要電腦版 Chrome 或 Edge 116 以上。',
       'glossary': '詞庫', 'settings': '設定', 'help': '說明', 'close': '關閉', 'cancel': '取消', 'save': '儲存', 'done': '完成',
       'install': '安裝成 App', 'install.done': '已安裝。之後可以從開始功能表或桌面開啟。',
+      'rec': '錄音', 'rec.live': '錄音中', 'rec.fail': '這個瀏覽器無法錄音，這次只會保存逐字稿。',
+      'saved': '紀錄', 'sv.title': '紀錄',
+      'sv.lead': '每次聆聽結束後，逐字稿會存在這裡；開啟「錄音」時，聲音也會一起保存。資料只存在這個瀏覽器裡，不會上傳；清除瀏覽資料時會一併刪除。',
+      'sv.lead.noRec': '每次聆聽結束後，逐字稿會存在這裡。這個瀏覽器無法在聆聽時同時錄音，要錄音請用電腦版 Chrome 或 Edge。資料只存在這個瀏覽器裡，不會上傳；清除瀏覽資料時會一併刪除。',
+      'sv.empty': '還沒有紀錄。開始聆聽，結束後就會出現在這裡。', 'sv.lines': '{n} 句', 'sv.noAudio': '沒有錄音',
+      'sv.audio': '下載錄音', 'sv.txt': '下載文字檔', 'sv.srt': '下載字幕檔', 'sv.del': '刪除', 'sv.del.sure': '確定刪除',
+      'sv.used': '{n} 筆紀錄，錄音共 {size}', 'sv.kept': '已存到紀錄。', 'sv.keptAudio': '錄音與逐字稿已存到紀錄。', 'sv.open': '開啟紀錄',
+      'sv.fail': '這個瀏覽器不允許儲存，無法保存紀錄。',
+      's.save': '紀錄', 's.save.on': '每次聆聽結束後存到紀錄',
       'state.idle': '待機中', 'state.starting': '連線中', 'state.listening': '聆聽中', 'state.restarting': '重新連線中', 'state.stopping': '收尾中',
       'engine.device': '裝置端翻譯', 'engine.cloud': '雲端翻譯',
       'inv.system.title': '按「開始聆聽」，{to}字幕會出現在這裡',
@@ -1282,7 +1394,7 @@ const ITCore = (() => {
       'h.4.b': '文字', 'h.4.s': '貼上文字就翻譯。貼上中文時會自動改翻成英文。',
       'h.5.b': '浮動字幕', 'h.5.s': '把字幕牌變成一個永遠在最上層的小視窗，可以疊在會議或影片上。',
       'h.6.b': '詞庫', 'h.6.s': '公司名、產品名、人名寫進詞庫就不會被亂翻；常聽錯的詞可以設定自動更正。',
-      'h.7.b': '資料去哪裡', 'h.7.s': '語音辨識使用 Chrome 的語音服務，聲音會送到 Google。翻譯在「自動」與「只用雲端」時會把文字送到 Google 翻譯；選「只用裝置」則留在這台電腦。逐字稿只存在這個瀏覽器裡。',
+      'h.7.b': '資料去哪裡', 'h.7.s': '語音辨識使用 Chrome 的語音服務，聲音會送到 Google。翻譯在「自動」與「只用雲端」時會把文字送到 Google 翻譯；選「只用裝置」則留在這台電腦。逐字稿、紀錄與錄音只存在這個瀏覽器裡，不會上傳。',
       'h.8.b': '限制', 'h.8.s': '一次只能辨識一種語言，說話的人換語言時請切換「說的語言」。需要 Chrome 或 Edge。',
     },
     en: {
@@ -1295,6 +1407,15 @@ const ITCore = (() => {
       'float.no': 'This browser has no floating windows. Use desktop Chrome or Edge 116 or later.',
       'glossary': 'Glossary', 'settings': 'Settings', 'help': 'Help', 'close': 'Close', 'cancel': 'Cancel', 'save': 'Save', 'done': 'Done',
       'install': 'Install as app', 'install.done': 'Installed. Open it from the Start menu or the desktop.',
+      'rec': 'Record', 'rec.live': 'Recording', 'rec.fail': 'This browser cannot record sound. Only the transcript is kept this time.',
+      'saved': 'Records', 'sv.title': 'Records',
+      'sv.lead': 'Each listening session is kept here when it ends, with its sound when Record is on. Everything stays in this browser and is never uploaded; clearing browsing data deletes it.',
+      'sv.lead.noRec': 'Each listening session is kept here when it ends. This browser cannot record while it listens; to record, use Chrome or Edge on a computer. Everything stays in this browser and is never uploaded; clearing browsing data deletes it.',
+      'sv.empty': 'Nothing kept yet. Start listening; the session appears here when it ends.', 'sv.lines': '{n} lines', 'sv.noAudio': 'No recording',
+      'sv.audio': 'Download recording', 'sv.txt': 'Download text', 'sv.srt': 'Download subtitles', 'sv.del': 'Delete', 'sv.del.sure': 'Confirm delete',
+      'sv.used': '{n} records, {size} of recordings', 'sv.kept': 'Kept in Records.', 'sv.keptAudio': 'Recording and transcript kept in Records.', 'sv.open': 'Open Records',
+      'sv.fail': 'This browser does not allow storage, so records cannot be kept.',
+      's.save': 'Records', 's.save.on': 'Keep each session in Records when it ends',
       'state.idle': 'Ready', 'state.starting': 'Connecting', 'state.listening': 'Listening', 'state.restarting': 'Reconnecting', 'state.stopping': 'Finishing',
       'engine.device': 'On-device translation', 'engine.cloud': 'Cloud translation',
       'inv.system.title': 'Press Start listening and {to} captions appear here',
@@ -1371,7 +1492,7 @@ const ITCore = (() => {
       'h.4.b': 'Text', 'h.4.s': 'Paste text and it is translated. Pasted Chinese is translated into English.',
       'h.5.b': 'Floating captions', 'h.5.s': 'Turns the caption plate into a small window that stays on top of a meeting or a video.',
       'h.6.b': 'Glossary', 'h.6.s': 'Company, product and personal names in the glossary are never translated. Words that are often misheard can be corrected automatically.',
-      'h.7.b': 'Where the data goes', 'h.7.s': 'Speech recognition uses Chrome\'s speech service, so sound goes to Google. With Automatic or Cloud only, text goes to Google Translate; with On-device only it stays on this computer. The transcript is stored in this browser only.',
+      'h.7.b': 'Where the data goes', 'h.7.s': 'Speech recognition uses Chrome\'s speech service, so sound goes to Google. With Automatic or Cloud only, text goes to Google Translate; with On-device only it stays on this computer. The transcript, the records and their recordings are stored in this browser only and are never uploaded.',
       'h.8.b': 'Limits', 'h.8.s': 'One spoken language at a time. Switch the spoken language when the speaker changes language. Needs Chrome or Edge.',
     },
   };
@@ -1407,6 +1528,8 @@ const ITCore = (() => {
     stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor" stroke="none"/>',
     copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/>',
     download: '<path d="M12 4.5v10.5"/><path d="M7.5 11l4.5 4.5 4.5-4.5"/><path d="M5 19.5h14"/>',
+    rec: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.6" fill="currentColor" stroke="none"/>',
+    archive: '<path d="M3.5 5h17v4h-17z"/><path d="M5 9v10h14V9"/><path d="M10 13h4"/>',
     trash: '<path d="M5 7.5h14"/><path d="M9.5 7.5v-2h5v2"/><path d="M7 7.5l.9 12h8.2l.9-12"/>',
     close: '<path d="M6.5 6.5l11 11"/><path d="M17.5 6.5l-11 11"/>',
   };
@@ -1915,6 +2038,11 @@ const ITCore = (() => {
       offset: kind === 'file' ? cap.offset : now - log.started, lead: kind === 'file' ? 400 : 0,      /* the recognizer runs about 0.4 s behind the sound */
     });
     ses.local = local;
+    ses.segFrom = log.segs.length; ses.startedAt = now; ses.rec = null;
+    if (S.record && canRecord(kind) && cap.track) {
+      const rec = C.createRecorder({ Recorder: window.MediaRecorder, stream: new MediaStream([cap.track]), now: () => performance.now() });
+      if (rec.start()) ses.rec = rec; else notice(t('rec.fail'), { kind: 'warn', ms: 8000 });
+    }
     ses.listener = C.createListener({ SR, now: cap.clock, onLive, onCommit, onState, onError });
     if (cap.onEnded) cap.onEnded(() => { if (ses.cap === cap && ses.phase !== 'idle' && ses.phase !== 'stopping') { notice(t('n.shareEnded'), { kind: 'info' }); stop(); } });
     ses.listener.start({ lang: C.lang(from).sr, track: cap.track, local, isAlive: cap.isAlive });
@@ -1927,12 +2055,108 @@ const ITCore = (() => {
     ses.listener.stop();
   }
   function finish() {
+    const kept = ses.listener ? {
+      rec: ses.rec, source: ses.kind, from: ses.from, to: ses.to, started: ses.startedAt, ended: Date.now(),
+      offset: ses.offset, segs: log.segs.slice(ses.segFrom),
+    } : null;
+    const sound = kept && kept.rec ? kept.rec.stop() : Promise.resolve(null);      /* asked for before the sound source is released */
     if (ses.cap) { try { ses.cap.stop(); } catch (e) { /* already stopped */ } }
     stopMeter(); releaseAwake();
     if (translator) translator.cancelLive();
-    ses.cap = null; ses.listener = null; ses.liveSrc = ''; ses.liveTgt = ''; ses.liveFor = '';
+    ses.cap = null; ses.listener = null; ses.rec = null; ses.liveSrc = ''; ses.liveTgt = ''; ses.liveFor = '';
     clearNotice('quiet'); clearNotice('words'); clearNotice('net');
+    if (kept) keepSession(kept, sound);
   }
+
+  /* ── Records: each session, and its sound when Record is on, kept in this browser ── */
+  const HAS_RECORDER = typeof window.MediaRecorder === 'function';
+  function canRecord(kind) { return TRACK_OK && HAS_RECORDER && (kind === 'system' || kind === 'mic' || (kind === 'file' && REC_FILE)); }
+  const vault = (() => {
+    let opening = null;
+    function open() {
+      if (!opening) opening = new Promise((resolve, reject) => {
+        let rq;
+        try { rq = indexedDB.open('instantTranslate', 1); } catch (e) { reject(e); return; }      /* a sandboxed frame has no database */
+        rq.onupgradeneeded = () => { rq.result.createObjectStore('sessions', { keyPath: 'id', autoIncrement: true }); };
+        rq.onsuccess = () => resolve(rq.result);
+        rq.onerror = () => reject(rq.error);
+        rq.onblocked = () => reject(new Error('blocked'));
+      });
+      return opening;
+    }
+    const run = (mode, work) => open().then(db => new Promise((resolve, reject) => {
+      const tx = db.transaction('sessions', mode), rq = work(tx.objectStore('sessions'));
+      tx.oncomplete = () => resolve(rq.result);
+      tx.onerror = tx.onabort = () => reject(tx.error || rq.error);
+    }));
+    return {
+      add: rec => run('readwrite', s => s.add(rec)),
+      all: () => run('readonly', s => s.getAll()),
+      remove: id => run('readwrite', s => s.delete(id)),
+    };
+  })();
+  async function keepSession(k, sound) {
+    const audio = await sound;
+    if (!audio && !S.saveSessions) return;
+    const until = Date.now() + 6000;                 /* translations still on their way get a moment to arrive */
+    while (k.segs.some(s => s.pending) && Date.now() < until) await new Promise(r => setTimeout(r, 200));
+    const rec = C.sessionRecord({ started: k.started, ended: k.ended, source: k.source, from: k.from, to: k.to, segs: k.segs, offset: k.offset, audio });
+    if (!rec) return;
+    try { await vault.add(rec); }
+    catch (e) { notice(t('sv.fail'), { kind: 'warn', key: 'kept' }); return; }
+    if (els.notice.hidden) notice(t(audio ? 'sv.keptAudio' : 'sv.kept'), { kind: 'info', key: 'kept', ms: 7000, act: t('sv.open'), fn: openSaved });      /* never over a message that is still up */
+    if (els.dlgSaved.open) paintSaved();
+  }
+  let savedUrls = [];
+  function dropSavedUrls() { for (const u of savedUrls) URL.revokeObjectURL(u); savedUrls = []; }
+  function dayLabel(ms) {
+    const d = new Date(ms);
+    return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) + ' ' + two(d.getHours()) + ':' + two(d.getMinutes());
+  }
+  function savedRow(it) {
+    const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+    const li = mk('li', 'saved-item');
+    const lines = it.lines || [], first = lines[0];
+    const from = first ? first.from : it.from, to = first ? first.to : it.to;
+    li.append(mk('p', 'saved-title', dayLabel(it.started) + '　' + t('src.' + it.source) + '　' + pairName(from, to)));
+    li.append(mk('p', 'saved-meta', [C.spanLabel(it.audioMs || (it.ended - it.started)), t('sv.lines', { n: lines.length }), it.audio ? C.fileSize(it.audioBytes) : t('sv.noAudio')].join('　')));
+    if (first) li.append(mk('p', 'saved-first', first.tgt || first.src));
+    const stem = C.recordStem(it.started);
+    const acts = mk('div', 'saved-acts');
+    const act = (key, fn, cls) => { const b = mk('button', 'link' + (cls ? ' ' + cls : ''), t(key)); b.type = 'button'; b.addEventListener('click', () => fn(b)); acts.append(b); return b; };
+    if (it.audio) {
+      const url = URL.createObjectURL(it.audio); savedUrls.push(url);
+      const player = mk('audio'); player.controls = true; player.preload = 'metadata'; player.src = url;
+      li.append(player);
+      act('sv.audio', () => downloadBlob(stem + '.' + C.recordingExt(it.audioType), it.audio));
+    }
+    if (lines.length) {
+      act('sv.txt', () => download(stem + '.txt', C.toBilingualText(lines, { title: t('appName'), started: it.started, from: langName(from), to: langName(to), legend: t('legend') })));
+      act('sv.srt', () => download(stem + '.bilingual.srt', '﻿' + C.toSRT(lines, 'both')));
+    }
+    let armed = null;
+    act('sv.del', b => {
+      if (!armed) { b.textContent = t('sv.del.sure'); armed = setTimeout(() => { armed = null; b.textContent = t('sv.del'); }, 4000); return; }      /* a second press within four seconds deletes */
+      clearTimeout(armed);
+      vault.remove(it.id).then(paintSaved, () => notice(t('sv.fail'), { kind: 'warn' }));
+    }, 'danger');
+    li.append(acts);
+    return li;
+  }
+  async function paintSaved() {
+    dropSavedUrls();
+    els.savedLead.textContent = t(TRACK_OK && HAS_RECORDER ? 'sv.lead' : 'sv.lead.noRec');
+    els.savedList.textContent = ''; els.savedUsed.textContent = '';
+    let items;
+    try { items = await vault.all(); }
+    catch (e) { els.savedEmpty.textContent = t('sv.fail'); els.savedEmpty.hidden = false; return; }
+    items.sort((a, b) => b.started - a.started);
+    els.savedEmpty.textContent = t('sv.empty'); els.savedEmpty.hidden = items.length > 0;
+    els.savedList.textContent = '';
+    for (const it of items) els.savedList.append(savedRow(it));
+    if (items.length) els.savedUsed.textContent = t('sv.used', { n: items.length, size: C.fileSize(items.reduce((n, it) => n + (it.audioBytes || 0), 0)) });
+  }
+  function openSaved() { clearNotice('kept'); els.dlgSaved.showModal(); paintSaved(); }
 
   /* ── Media player ── */
   const clockText = sec => { sec = Math.max(0, Math.floor(sec || 0)); return Math.floor(sec / 60) + ':' + two(sec % 60); };
@@ -2077,9 +2301,10 @@ const ITCore = (() => {
     }
     notice(t(ok ? 'copied' : 'copyFail'), { kind: 'info', key: 'copy', ms: 2400 });
   }
-  function download(name, text) {
+  function download(name, text) { downloadBlob(name, new Blob([text], { type: 'text/plain;charset=utf-8' })); }
+  function downloadBlob(name, blob) {
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+    a.href = URL.createObjectURL(blob);
     a.download = name;
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
@@ -2170,6 +2395,12 @@ const ITCore = (() => {
     els.plateSlot.hidden = src === 'text';
     els.textPane.hidden = src !== 'text';
     els.btnGo.hidden = src === 'text'; els.btnFloat.hidden = src === 'text' || !HAS_PIP;
+    const recording = running && !!ses.rec;
+    els.btnRec.hidden = !canRecord(src);
+    els.btnRec.disabled = running;                       /* decided when listening starts */
+    els.btnRec.setAttribute('aria-pressed', String(!!S.record && !recording));
+    els.btnRecLabel.textContent = t(recording ? 'rec.live' : 'rec');
+    els.app.dataset.rec = recording ? 'on' : 'off';
     els.lblFrom.textContent = t(src === 'text' ? 'from.text' : 'from.speech');
     els.btnGoLabel.textContent = !running ? t(src === 'file' ? 'go.file' : 'go.listen') : ses.phase === 'stopping' ? t('go.stopping') : t('go.stop');
     els.btnGoIcon.innerHTML = icon(running ? 'stop' : 'play');
@@ -2356,7 +2587,11 @@ const ITCore = (() => {
     try { offer.prompt(); } catch (e) {}
   });
   els.btnHClose.addEventListener('click', () => els.dlgHelp.close());
-  for (const d of [els.dlgGlossary, els.dlgSettings, els.dlgHelp]) d.addEventListener('click', e => { if (e.target === d) d.close(); });     /* a click on the backdrop */
+  els.btnRec.addEventListener('click', () => { S.record = !S.record; saveSettings(); paintControls(); });
+  els.btnSaved.addEventListener('click', openSaved);
+  els.btnSvClose.addEventListener('click', () => els.dlgSaved.close());
+  els.dlgSaved.addEventListener('close', () => { els.savedList.textContent = ''; dropSavedUrls(); });      /* stops any playback and frees the sound */
+  for (const d of [els.dlgGlossary, els.dlgSettings, els.dlgHelp, els.dlgSaved]) d.addEventListener('click', e => { if (e.target === d) d.close(); });     /* a click on the backdrop */
   els.btnCopyAll.addEventListener('click', () => { if (log.segs.length) copyText(bilingualText()); else notice(t('nothing'), { kind: 'info', ms: 3000 }); });
   els.btnClear.addEventListener('click', clearLog);
   const closeMenu = () => { els.exportMenu.hidden = true; els.btnExport.setAttribute('aria-expanded', 'false'); };
