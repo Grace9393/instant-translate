@@ -1128,7 +1128,26 @@ const ITCore = (() => {
     return { start, stop, state: () => state };
   }
 
+  /* ── What a browser can offer ──
+     Handing the recognizer an audio track (a shared tab, a file) is desktop Chrome 135+ only.
+     Chrome on Android carries the same version number but cannot, so the version alone is
+     not enough. Without a track the recognizer opens the default microphone itself. */
+  function abilities(env) {
+    const track = !!env.hasSR && !env.mobile && (!!env.processLocally || env.chromeMajor >= 135);
+    const sources = [];
+    if (track && env.hasDisplay) sources.push('system');
+    if (env.hasSR) sources.push('mic');
+    if (track) sources.push('file');
+    sources.push('text');
+    return { track, sources };
+  }
+  function pickSource(wanted, able) {
+    if (able.sources.includes(wanted)) return wanted;
+    return able.sources.includes('mic') ? 'mic' : 'text';
+  }
+
   return {
+    abilities, pickSource,
     LANGS, lang, clean, joinParts, tidy, scriptMismatch,
     parseGlossary, applyFixes, maskTerms, unmaskTerms,
     createTracker, createTranslator, splitForTranslation,
@@ -1408,8 +1427,11 @@ const ITCore = (() => {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition || null;
   const chromeMajor = +((navigator.userAgent.match(/Chrom(?:e|ium)\/(\d+)/) || [])[1] || 0);
   /* start(track) lets the recognizer hear any audio track, not only the default microphone */
-  const TRACK_OK = !!SR && (('processLocally' in SR.prototype) || chromeMajor >= 135);
   const HAS_DISPLAY = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+  const MOBILE = !!(navigator.userAgentData && navigator.userAgentData.mobile) || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const ABLE = C.abilities({ hasSR: !!SR, processLocally: !!SR && 'processLocally' in SR.prototype, chromeMajor, mobile: MOBILE, hasDisplay: HAS_DISPLAY });
+  const TRACK_OK = ABLE.track;
+  const HAS_PIP = 'documentPictureInPicture' in window;
   const HAS_TRANSLATOR = 'Translator' in self;
   const coded = code => { const e = new Error(code); e.code = code; return e; };
 
@@ -2147,7 +2169,7 @@ const ITCore = (() => {
     els.media.hidden = src !== 'file';
     els.plateSlot.hidden = src === 'text';
     els.textPane.hidden = src !== 'text';
-    els.btnGo.hidden = src === 'text'; els.btnFloat.hidden = src === 'text';
+    els.btnGo.hidden = src === 'text'; els.btnFloat.hidden = src === 'text' || !HAS_PIP;
     els.lblFrom.textContent = t(src === 'text' ? 'from.text' : 'from.speech');
     els.btnGoLabel.textContent = !running ? t(src === 'file' ? 'go.file' : 'go.listen') : ses.phase === 'stopping' ? t('go.stopping') : t('go.stop');
     els.btnGoIcon.innerHTML = icon(running ? 'stop' : 'play');
@@ -2353,6 +2375,9 @@ const ITCore = (() => {
   wireMedia();
 
   /* ── Go ── */
+  /* only the sources this browser can run are offered; a phone gets the microphone and text */
+  for (const b of els.sources.children) b.hidden = !ABLE.sources.includes(b.dataset.source);
+  S.source = C.pickSource(S.source, ABLE);
   rebuildGlossary();
   makeTranslator();
   paintEverything();

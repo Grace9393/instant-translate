@@ -25,8 +25,13 @@ are available; Traditional Chinese is the default.
 
 ## Requirements
 
-A recent Chrome or Edge on a desktop (built and tested on Chrome 158). One spoken language is
-recognised at a time.
+A recent Chrome or Edge on a desktop (built and tested on Chrome 158) for all four sources. One
+spoken language is recognised at a time.
+
+On a phone the same address offers **Microphone** and **Text** only. A phone browser cannot
+share another app's sound with a web page, so Computer audio and Media file are not shown. Use
+Chrome on Android or Safari on an iPhone; speech on a phone has not been tested on a real device
+yet.
 
 ## Where the data goes
 
