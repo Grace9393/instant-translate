@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>即時翻譯</title>
+<meta name="theme-color" content="#2B2E31">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <style id="it-style">
 /* A bilingual road sign. The page is asphalt, the caption is the sign plate:
    translation large on top, the original small beneath, as on a Taiwan
@@ -257,6 +260,7 @@ dialog.sheet::backdrop { background: rgba(10, 11, 12, .62); }
       <button class="src" role="tab" data-source="text" data-icon="text"><span data-t="src.text"></span></button>
     </div>
     <div class="tools">
+      <button class="tool" id="btnInstall" data-t-label="install" data-icon="download" hidden><span data-t="install"></span></button>
       <button class="tool" id="btnGlossary" data-t-label="glossary" data-icon="book"><span data-t="glossary"></span></button>
       <button class="tool" id="btnSettings" data-t-label="settings" data-icon="sliders"><span data-t="settings"></span></button>
       <button class="tool" id="btnHelp" data-t-label="help" data-icon="help"><span data-t="help"></span></button>
@@ -1182,6 +1186,7 @@ const ITCore = (() => {
       'float.away': '字幕正顯示在浮動視窗，會一直保持在最上層。',
       'float.no': '這個瀏覽器不支援浮動視窗，需要電腦版 Chrome 或 Edge 116 以上。',
       'glossary': '詞庫', 'settings': '設定', 'help': '說明', 'close': '關閉', 'cancel': '取消', 'save': '儲存', 'done': '完成',
+      'install': '安裝成 App', 'install.done': '已安裝。之後可以從開始功能表或桌面開啟。',
       'state.idle': '待機中', 'state.starting': '連線中', 'state.listening': '聆聽中', 'state.restarting': '重新連線中', 'state.stopping': '收尾中',
       'engine.device': '裝置端翻譯', 'engine.cloud': '雲端翻譯',
       'inv.system.title': '按「開始聆聽」，{to}字幕會出現在這裡',
@@ -1270,6 +1275,7 @@ const ITCore = (() => {
       'float.away': 'The captions are in a floating window that stays on top.',
       'float.no': 'This browser has no floating windows. Use desktop Chrome or Edge 116 or later.',
       'glossary': 'Glossary', 'settings': 'Settings', 'help': 'Help', 'close': 'Close', 'cancel': 'Cancel', 'save': 'Save', 'done': 'Done',
+      'install': 'Install as app', 'install.done': 'Installed. Open it from the Start menu or the desktop.',
       'state.idle': 'Ready', 'state.starting': 'Connecting', 'state.listening': 'Listening', 'state.restarting': 'Reconnecting', 'state.stopping': 'Finishing',
       'engine.device': 'On-device translation', 'engine.cloud': 'Cloud translation',
       'inv.system.title': 'Press Start listening and {to} captions appear here',
@@ -2316,6 +2322,17 @@ const ITCore = (() => {
     else if (e.target === els.selMic) { S.micId = els.selMic.value; saveSettings(); }
   });
   els.btnHelp.addEventListener('click', () => els.dlgHelp.showModal());
+
+  /* ── Install as an app: the button appears only when the browser offers it ── */
+  let installOffer = null;
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installOffer = e; els.btnInstall.hidden = false; });
+  window.addEventListener('appinstalled', () => { installOffer = null; els.btnInstall.hidden = true; notice(t('install.done'), { ms: 8000 }); });
+  els.btnInstall.addEventListener('click', () => {
+    const offer = installOffer;
+    if (!offer) return;
+    installOffer = null; els.btnInstall.hidden = true;   /* an offer can be used once */
+    try { offer.prompt(); } catch (e) {}
+  });
   els.btnHClose.addEventListener('click', () => els.dlgHelp.close());
   for (const d of [els.dlgGlossary, els.dlgSettings, els.dlgHelp]) d.addEventListener('click', e => { if (e.target === d) d.close(); });     /* a click on the backdrop */
   els.btnCopyAll.addEventListener('click', () => { if (log.segs.length) copyText(bilingualText()); else notice(t('nothing'), { kind: 'info', ms: 3000 }); });

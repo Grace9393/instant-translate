@@ -1,7 +1,14 @@
 # Instant Translate 即時翻譯
 
-Live captions translated into Traditional Chinese, in one HTML file. Nothing to install and no
-server: open `index.html` in Chrome or Edge.
+Live captions translated into Traditional Chinese.
+
+**Use it:** https://grace9393.github.io/instant-translate/
+
+**Install it as an app:** open that page in Chrome or Edge and press **安裝成 App** in the top
+bar (or the install icon in the address bar). It then opens in its own window from the Start
+menu or the desktop.
+
+The whole app is `index.html`. It also runs straight from disk, with no server.
 
 ## What it listens to
 
