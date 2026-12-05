@@ -139,11 +139,12 @@ option { background: var(--asphalt-deep); color: var(--paint); }
 .plate-body { position: relative; flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: calc(var(--cap-size) * .34); padding: 8px 26px 22px; }
 .cap { flex: none; }
 .cap-zh { margin: 0; font-family: var(--cap-font); font-size: var(--cap-size); line-height: 1.26; font-weight: 700; letter-spacing: .01em; overflow-wrap: anywhere; text-wrap: pretty; }
+.cap-zh:lang(ar) { letter-spacing: 0; line-height: 1.5; }   /* Arabic letters join; spacing would pull them apart */
 .cap-src { margin: calc(var(--cap-size) * .14) 0 0; font-size: max(15px, calc(var(--cap-size) * .4)); line-height: 1.32; font-stretch: 92%; color: rgba(244, 245, 239, .84); overflow-wrap: anywhere; }
 .cap.past { opacity: .5; }
 .cap.past .cap-zh { font-size: calc(var(--cap-size) * .6); font-weight: 600; }
 .cap.past .cap-src { font-size: max(13px, calc(var(--cap-size) * .3)); }
-.cap.live .cap-zh::after, .cap.live.bare .cap-src::after { content: ""; display: inline-block; width: .55em; height: .11em; margin-left: .18em; background: var(--lane); border-radius: 1px; }
+.cap.live .cap-zh::after, .cap.live.bare .cap-src::after { content: ""; display: inline-block; width: .55em; height: .11em; margin-inline-start: .18em; background: var(--lane); border-radius: 1px; }
 .cap.rescued .cap-src::before { content: "≈ "; color: var(--lane); }
 .plate[data-showsrc="0"] .cap:not(.bare) .cap-src { display: none; }
 .invite { margin: auto 0; padding: 0 4px 10px; max-width: 46rem; }
@@ -337,7 +338,7 @@ dialog.sheet::backdrop { background: rgba(10, 11, 12, .62); }
 
       <div class="textpane" id="textPane" hidden>
         <div class="text-in">
-          <textarea id="txtIn" spellcheck="false" data-t-ph="text.ph"></textarea>
+          <textarea id="txtIn" dir="auto" spellcheck="false" data-t-ph="text.ph"></textarea>
           <div class="text-bar"><span id="txtCount"></span><button class="link" id="btnTxtClear" data-t="text.clear"></button></div>
         </div>
         <section class="plate" id="textPlate">
@@ -457,11 +458,13 @@ const ITCore = (() => {
      code    what the app stores
      sr      what the speech recognizer is asked for
      cloud   Google Translate code
-     device  Chrome on-device Translator code */
+     device  Chrome on-device Translator code
+     rtl     written right to left */
   const LANGS = [
     { code: 'zh-TW', name: '繁體中文', zh: '繁體中文', en: 'Chinese (Traditional)', sr: 'zh-TW', cloud: 'zh-TW', device: 'zh-Hant' },
     { code: 'zh-CN', name: '简体中文', zh: '簡體中文', en: 'Chinese (Simplified)', sr: 'zh-CN', cloud: 'zh-CN', device: 'zh' },
     { code: 'en-US', name: 'English', zh: '英文', en: 'English', sr: 'en-US', cloud: 'en', device: 'en' },
+    { code: 'ar-EG', name: 'العربية (مصر)', zh: '阿拉伯文（埃及）', en: 'Arabic (Egypt)', sr: 'ar-EG', cloud: 'ar', device: 'ar', rtl: true },
     { code: 'ja-JP', name: '日本語', zh: '日文', en: 'Japanese', sr: 'ja-JP', cloud: 'ja', device: 'ja' },
     { code: 'ko-KR', name: '한국어', zh: '韓文', en: 'Korean', sr: 'ko-KR', cloud: 'ko', device: 'ko' },
     { code: 'fr-FR', name: 'Français', zh: '法文', en: 'French', sr: 'fr-FR', cloud: 'fr', device: 'fr' },
@@ -486,7 +489,7 @@ const ITCore = (() => {
   const TIGHT = '\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Thai}\\p{Script=Lao}\\p{Script=Khmer}\\p{Script=Myanmar}\\u3000-\\u303F\\uFF00-\\uFFEF';
   const CJK = '\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Hangul}';
   /* Characters that sit inside a word in scripts that do use spaces. */
-  const WORDISH = '\\p{Script=Latin}\\p{Script=Cyrillic}\\p{Script=Greek}\\p{Nd}';
+  const WORDISH = '\\p{Script=Latin}\\p{Script=Cyrillic}\\p{Script=Greek}\\p{Script=Arabic}\\p{Nd}';
   const RE_TIGHT_END = new RegExp('[' + TIGHT + ']$', 'u');
   const RE_TIGHT_START = new RegExp('^[' + TIGHT + ']', 'u');
   const RE_CJK = new RegExp('[' + CJK + ']', 'u');
@@ -975,7 +978,7 @@ const ITCore = (() => {
     return out;
   }
   function packSentences(line, max) {
-    const sentences = line.match(/[^.!?。！？；;…]+[.!?。！？；;…]*["'”’」』）)\]]*\s*|[.!?。！？；;…]+\s*/g) || [line];
+    const sentences = line.match(/[^.!?。！？；;…؟؛]+[.!?。！？；;…؟؛]*["'”’」』）)\]]*\s*|[.!?。！？；;…؟؛]+\s*/g) || [line];
     const chunks = [];
     let cur = '';
     const flush = () => { if (cur) { chunks.push(cur); cur = ''; } };
@@ -1512,6 +1515,7 @@ const ITCore = (() => {
   const SHORT = { 'zh-TW': '中', 'zh-CN': '简', 'ja-JP': '日', 'ko-KR': '韓' };
   const shortCode = code => (code === 'auto' ? 'AUTO' : SHORT[code] || String(code).slice(0, 2).toUpperCase());
   const htmlLang = code => (code === 'zh-TW' ? 'zh-Hant-TW' : code === 'zh-CN' ? 'zh-Hans-CN' : code && code !== 'auto' ? code : '');
+  const htmlDir = code => { const l = C.lang(code); return l ? (l.rtl ? 'rtl' : 'ltr') : 'auto'; };
 
   const ICONS = {
     speaker: '<path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6"/><path d="M18.2 6.5a8 8 0 0 1 0 11"/>',
@@ -1725,6 +1729,7 @@ const ITCore = (() => {
     row.classList.toggle('rescued', !!seg.rescued);
     row.classList.toggle('waiting', !same && !seg.tgt);
     zh.lang = htmlLang(seg.to); src.lang = htmlLang(seg.from);
+    zh.dir = htmlDir(seg.to); src.dir = htmlDir(seg.from);
     zh.textContent = same ? seg.src : seg.tgt || (seg.pending ? '…' : t('row.later'));
     src.textContent = same ? '' : seg.src;
     src.hidden = same;
@@ -1774,8 +1779,8 @@ const ITCore = (() => {
     items.forEach((it, i) => {
       const cap = document.createElement('div');
       cap.className = 'cap' + (i < head ? ' past' : '') + (it.live ? ' live' : '') + (it.rescued ? ' rescued' : '') + (it.top ? '' : ' bare');
-      if (it.top) { const p = document.createElement('p'); p.className = 'cap-zh'; p.lang = htmlLang(it.to); p.textContent = it.top; cap.append(p); }
-      if (it.src) { const p = document.createElement('p'); p.className = 'cap-src'; p.lang = htmlLang(it.from); p.textContent = it.src; cap.append(p); }
+      if (it.top) { const p = document.createElement('p'); p.className = 'cap-zh'; p.lang = htmlLang(it.to); p.dir = htmlDir(it.to); p.textContent = it.top; cap.append(p); }
+      if (it.src) { const p = document.createElement('p'); p.className = 'cap-src'; p.lang = htmlLang(it.from); p.dir = htmlDir(it.from); p.textContent = it.src; cap.append(p); }
       body.append(cap);
     });
   }
@@ -2120,7 +2125,7 @@ const ITCore = (() => {
     const from = first ? first.from : it.from, to = first ? first.to : it.to;
     li.append(mk('p', 'saved-title', dayLabel(it.started) + '　' + t('src.' + it.source) + '　' + pairName(from, to)));
     li.append(mk('p', 'saved-meta', [C.spanLabel(it.audioMs || (it.ended - it.started)), t('sv.lines', { n: lines.length }), it.audio ? C.fileSize(it.audioBytes) : t('sv.noAudio')].join('　')));
-    if (first) li.append(mk('p', 'saved-first', first.tgt || first.src));
+    if (first) { const p = mk('p', 'saved-first', first.tgt || first.src); p.dir = 'auto'; li.append(p); }
     const stem = C.recordStem(it.started);
     const acts = mk('div', 'saved-acts');
     const act = (key, fn, cls) => { const b = mk('button', 'link' + (cls ? ' ' + cls : ''), t(key)); b.type = 'button'; b.addEventListener('click', () => fn(b)); acts.append(b); return b; };
@@ -2227,6 +2232,7 @@ const ITCore = (() => {
     if (/[぀-ヿ]/.test(sample)) return 'ja-JP';
     if (/[가-힯]/.test(sample)) return 'ko-KR';
     if (/\p{Script=Han}/u.test(sample)) return SIMPLIFIED_ONLY.test(sample) ? 'zh-CN' : 'zh-TW';
+    if (/\p{Script=Arabic}/u.test(sample)) return 'ar-EG';
     return null;
   }
   function paintTextPair(from, to) {
@@ -2260,7 +2266,7 @@ const ITCore = (() => {
     const out = parts.map(p => (p.text.trim() ? null : p.text));
     const paint = () => {
       if (run !== textRun) return;
-      els.txtOut.lang = htmlLang(to);
+      els.txtOut.lang = htmlLang(to); els.txtOut.dir = htmlDir(to);
       els.txtOut.textContent = parts.map((p, i) => (out[i] == null ? '…' : out[i]) + p.glue).join('');
     };
     paint();

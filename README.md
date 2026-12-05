@@ -20,8 +20,9 @@ The whole app is `index.html`. It also runs straight from disk, with no server.
 | Text | pasted text; pasted Chinese is translated into English |
 
 The caption plate can float above other windows. A glossary keeps company, product and personal
-names from being translated and corrects words that are often misheard. Sixteen target languages
-are available; Traditional Chinese is the default.
+names from being translated and corrects words that are often misheard. Seventeen languages
+are available, including Egyptian Arabic (shown right to left); Traditional Chinese is the default
+target.
 
 ## Record and keep
 
