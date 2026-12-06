@@ -255,6 +255,10 @@ dialog.sheet::backdrop { background: rgba(10, 11, 12, .62); }
 .ph-line { display: grid; grid-template-columns: 1.5em minmax(0, 1fr); gap: 2px 8px; width: 100%; padding: 11px 14px; text-align: start; border: 1px solid var(--line); border-radius: 12px; background: var(--asphalt); }
 .ph-line::before { counter-increment: ph; content: counter(ph); grid-row: 1 / span 4; padding-top: 3px; color: var(--paint-faint); font-variant-numeric: tabular-nums; }
 .ph-line > span { grid-column: 2; overflow-wrap: anywhere; }
+.ph-list li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: center; }
+.ph-pick { display: grid; place-items: center; width: 30px; height: 44px; }
+.ph-pick input { width: 20px; height: 20px; margin: 0; accent-color: var(--lane); }
+.ph-list li.off .ph-line { opacity: .5; }      /* left out of Play */
 .ph-line:hover { border-color: var(--paint-dim); }
 .ph-line.on { border-color: var(--lane); background: var(--asphalt-lift); }      /* the line being said */
 .ph-out { font-size: 18px; font-weight: 600; line-height: 1.45; }
@@ -1380,7 +1384,7 @@ const ITCore = (() => {
   const DEFAULTS = {
     ui: 'zh', source: 'system', from: 'en-US', to: 'zh-TW', textFrom: 'auto', engine: 'auto', localSR: false,
     capSize: 'm', capFont: 'hei', plate: 'green', showSrc: true, keepLog: true, audible: true, twFix: true, micId: '', wake: true,
-    record: false, saveSessions: true, speak: false, phraseSet: 'intro', phraseSlow: true,
+    record: false, saveSessions: true, speak: false, phraseSet: 'intro', phraseSlow: true, phraseOff: {},
   };
   const S = Object.assign({}, DEFAULTS, store.get('settings', null) || {});
   for (const k of ['source', 'from', 'to', 'engine', 'ui']) if (qs.get(k)) S[k] = qs.get(k);
@@ -1404,8 +1408,8 @@ const ITCore = (() => {
       'float.no': '這個瀏覽器不支援浮動視窗，需要電腦版 Chrome 或 Edge 116 以上。',
       'glossary': '詞庫', 'settings': '設定', 'help': '說明', 'close': '關閉', 'cancel': '取消', 'save': '儲存', 'done': '完成',
       'install': '安裝成 App', 'install.done': '已安裝。之後可以從開始功能表或桌面開啟。',
-      'phrases': '範本', 'ph.title': '範本', 'ph.lead': '點一句，裝置就用輸出語言把它唸出來。', 'ph.set': '範本', 'ph.to': '輸出語言',
-      'ph.all': '全部播放', 'ph.stop': '停止', 'ph.slow': '慢慢唸', 'ph.mine': '我的範本', 'ph.mine.ph': '每行寫一句，或按「錄音輸入」用說的。點一下句子，就翻成輸出語言並唸出來。',
+      'phrases': '範本', 'ph.title': '範本', 'ph.lead': '點一句，裝置就用輸出語言把它唸出來。取消勾選的句子，播放時會跳過。', 'ph.set': '範本', 'ph.to': '輸出語言',
+      'ph.all': '全部播放', 'ph.some': '播放勾選的 {n} 句', 'ph.pick': '播放時包含這一句', 'ph.stop': '停止', 'ph.slow': '慢慢唸', 'ph.mine': '我的範本', 'ph.mine.ph': '每行寫一句，或按「錄音輸入」用說的。點一下句子，就翻成輸出語言並唸出來。',
       'ph.dict': '錄音輸入', 'ph.dict.stop': '停止錄音', 'ph.dict.hint': '正在聽。說一句、停一下，就會加成一行。', 'ph.heard': '聽到：{text}',
       'ph.fail': '有句子翻譯不出來。請檢查網路，再點一次。',
       'speak': '朗讀', 'n.noVoice': '這台裝置沒有{lang}的語音，譯文無法朗讀。',
@@ -1492,7 +1496,7 @@ const ITCore = (() => {
       'h.2.b': '麥克風', 'h.2.s': '聽現場說話，適合面對面交談或實體會議。開啟「朗讀」後，每句譯文會用對方的語言唸出來；唸的時候暫停收音，唸完再繼續聽。點一下字幕，或逐字稿裡那一句的朗讀圖示，就會再唸一次。',
       'h.3.b': '影音檔', 'h.3.s': '把影片或錄音檔照正常速度播放一次並產生字幕，完成後可以匯出 .srt 字幕檔。',
       'h.4.b': '文字', 'h.4.s': '貼上文字就翻譯。貼上中文時會自動改翻成英文。按譯文上的「朗讀」，裝置會把譯文唸出來。',
-      'h.9.b': '範本', 'h.9.s': '事先備好的句子，點一下就用輸出語言唸出來，也可以整組連續播放。內建日文自我介紹與現場應對；「我的範本」可以自己每行打一句，或按「錄音輸入」用說的，說一句就加一行。',
+      'h.9.b': '範本', 'h.9.s': '事先備好的句子，點一下就用輸出語言唸出來，也可以整組連續播放；取消勾選的句子會被跳過，所以可以只播放挑好的幾句。內建日文自我介紹與現場應對；「我的範本」可以自己每行打一句，或按「錄音輸入」用說的，說一句就加一行。',
       'h.5.b': '浮動字幕', 'h.5.s': '把字幕牌變成一個永遠在最上層的小視窗，可以疊在會議或影片上。',
       'h.6.b': '詞庫', 'h.6.s': '公司名、產品名、人名寫進詞庫就不會被亂翻；常聽錯的詞可以設定自動更正。',
       'h.7.b': '資料去哪裡', 'h.7.s': '語音辨識使用 Chrome 的語音服務，聲音會送到 Google。翻譯在「自動」與「只用雲端」時會把文字送到 Google 翻譯；選「只用裝置」則留在這台電腦。逐字稿、紀錄與錄音只存在這個瀏覽器裡，不會上傳。',
@@ -1508,8 +1512,8 @@ const ITCore = (() => {
       'float.no': 'This browser has no floating windows. Use desktop Chrome or Edge 116 or later.',
       'glossary': 'Glossary', 'settings': 'Settings', 'help': 'Help', 'close': 'Close', 'cancel': 'Cancel', 'save': 'Save', 'done': 'Done',
       'install': 'Install as app', 'install.done': 'Installed. Open it from the Start menu or the desktop.',
-      'phrases': 'Templates', 'ph.title': 'Templates', 'ph.lead': 'Tap a line and the device says it in the output language.', 'ph.set': 'Template', 'ph.to': 'Output language',
-      'ph.all': 'Play all', 'ph.stop': 'Stop', 'ph.slow': 'Slowly', 'ph.mine': 'My template', 'ph.mine.ph': 'One sentence per line, or press Dictate and say them. Tap a line and it is translated into the output language and said.',
+      'phrases': 'Templates', 'ph.title': 'Templates', 'ph.lead': 'Tap a line and the device says it in the output language. Untick a line and Play skips it.', 'ph.set': 'Template', 'ph.to': 'Output language',
+      'ph.all': 'Play all', 'ph.some': 'Play the {n} ticked', 'ph.pick': 'Include this line when playing', 'ph.stop': 'Stop', 'ph.slow': 'Slowly', 'ph.mine': 'My template', 'ph.mine.ph': 'One sentence per line, or press Dictate and say them. Tap a line and it is translated into the output language and said.',
       'ph.dict': 'Dictate', 'ph.dict.stop': 'Stop dictating', 'ph.dict.hint': 'Listening. Say a sentence and pause: it becomes a line.', 'ph.heard': 'Heard: {text}',
       'ph.fail': 'A line could not be translated. Check the connection and tap again.',
       'speak': 'Speak', 'n.noVoice': 'This device has no {lang} voice, so the translation cannot be read aloud.',
@@ -1596,7 +1600,7 @@ const ITCore = (() => {
       'h.2.b': 'Microphone', 'h.2.s': 'Listens to people in the room. Good for a conversation or an in-person meeting. With Speak on, each translated line is read aloud in the other language; listening pauses while it talks and then carries on. Tap a caption, or the speak icon on a transcript line, to hear it again.',
       'h.3.b': 'Media file', 'h.3.s': 'Plays a video or a recording once at normal speed and captions it. Export an .srt subtitle file when it ends.',
       'h.4.b': 'Text', 'h.4.s': 'Paste text and it is translated. Pasted Chinese is translated into English. Press Speak on the translation and the device reads it aloud.',
-      'h.9.b': 'Templates', 'h.9.s': 'Lines prepared in advance: tap one and it is said in the output language, or play the whole set. Japanese sets are built in; My template takes one sentence per line, typed or dictated: each sentence you say becomes a line.',
+      'h.9.b': 'Templates', 'h.9.s': 'Lines prepared in advance: tap one and it is said in the output language, or play the whole set; unticked lines are skipped, so you can play just the ones you chose. Japanese sets are built in; My template takes one sentence per line, typed or dictated: each sentence you say becomes a line.',
       'h.5.b': 'Floating captions', 'h.5.s': 'Turns the caption plate into a small window that stays on top of a meeting or a video.',
       'h.6.b': 'Glossary', 'h.6.s': 'Company, product and personal names in the glossary are never translated. Words that are often misheard can be corrected automatically.',
       'h.7.b': 'Where the data goes', 'h.7.s': 'Speech recognition uses Chrome\'s speech service, so sound goes to Google. With Automatic or Cloud only, text goes to Google Translate; with On-device only it stays on this computer. The transcript, the records and their recordings are stored in this browser only and are never uploaded.',
@@ -2538,6 +2542,11 @@ const ITCore = (() => {
     }
     return (TEMPLATES.find(x => x.id === S.phraseSet) || TEMPLATES[0]).lines;
   }
+  function phOff() {                      /* the lines left out of Play in this template */
+    if (!S.phraseOff || typeof S.phraseOff !== 'object') S.phraseOff = {};
+    return new Set(Array.isArray(S.phraseOff[S.phraseSet]) ? S.phraseOff[S.phraseSet] : []);
+  }
+  function phPicked() { const off = phOff(); return phLines().map((l, i) => (off.has(l.src) ? -1 : i)).filter(i => i >= 0); }
   function phOut(line, to) {              /* the words to say, where they are known without asking a translator */
     const f = line.fixed && line.fixed[to];
     return f ? f.text : line.from === to ? line.src : ph.cache.get(to + '\n' + line.src) || '';
@@ -2602,13 +2611,27 @@ const ITCore = (() => {
   function paintPhAll() {
     const playing = voice.live.size > 0 && els.dlgPhrases.open;
     els.btnPhAllIcon.innerHTML = icon(playing ? 'stop' : 'play');
-    els.btnPhAllLabel.textContent = t(playing ? 'ph.stop' : 'ph.all');
+    const n = phPicked().length, all = n === phLines().length;
+    els.btnPhAllLabel.textContent = playing ? t('ph.stop') : all ? t('ph.all') : t('ph.some', { n });
+    els.btnPhAll.disabled = !playing && n === 0;
   }
   function paintPhList() {
-    const to = S.to;
+    const to = S.to, off = phOff();
     els.phList.textContent = '';
     for (const line of phLines()) {
       const li = document.createElement('li'), b = document.createElement('button');
+      const pick = document.createElement('label'), box = document.createElement('input');
+      pick.className = 'ph-pick'; pick.title = t('ph.pick');
+      box.type = 'checkbox'; box.checked = !off.has(line.src); box.setAttribute('aria-label', t('ph.pick'));
+      li.classList.toggle('off', !box.checked);
+      box.addEventListener('change', () => {
+        const now = phOff();
+        if (box.checked) now.delete(line.src); else now.add(line.src);
+        S.phraseOff[S.phraseSet] = [...now]; saveSettings();
+        li.classList.toggle('off', !box.checked);
+        paintPhAll();
+      });
+      pick.append(box); li.append(pick);
       b.type = 'button'; b.className = 'ph-line';
       const add = (cls, text, code) => {
         if (!text) return;
@@ -2622,6 +2645,7 @@ const ITCore = (() => {
       if (out && out !== line.src) add('ph-src', line.src, line.from === 'auto' ? '' : line.from);
       li.append(b); els.phList.append(li);
     }
+    paintPhAll();
   }
   function paintPhrases() {
     els.phSet.textContent = '';
@@ -2660,7 +2684,7 @@ const ITCore = (() => {
     if (texts.some(x => !x)) phTell(t(S.engine === 'device' ? 'n.trDetect' : 'ph.fail'));
     indexes.forEach((i, k) => {
       if (!texts[k]) return;
-      const mark = on => { const li = els.phList.children[i]; if (li) li.firstChild.classList.toggle('on', on); };
+      const mark = on => { const li = els.phList.children[i]; if (li) li.querySelector('.ph-line').classList.toggle('on', on); };
       sayLine(texts[k], to, true, { rate: S.phraseSlow ? 0.8 : 1, onstart: () => mark(true), onend: () => mark(false) });
     });
   }
@@ -2989,7 +3013,7 @@ const ITCore = (() => {
   });
   els.btnPhAll.addEventListener('click', () => {
     if (voice.live.size) { phStop(); return; }
-    phSay(phLines().map((x, i) => i));
+    phSay(phPicked());
   });
   els.phSet.addEventListener('change', () => { S.phraseSet = els.phSet.value; saveSettings(); phStop(); dictStop(); paintPhrases(); });
   els.phTo.addEventListener('change', () => {      /* the same setting as "translate into" on the main screen */
