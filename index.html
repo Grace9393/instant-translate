@@ -273,6 +273,10 @@ dialog.sheet::backdrop { background: rgba(10, 11, 12, .62); }
   .bar { flex-wrap: wrap; gap: 6px 14px; padding: 10px 14px 0; }
   .sources { order: 3; width: 100%; overflow-x: auto; }
   .tool span { display: none; }
+  .tool.named span { display: inline; }      /* Templates keeps its name: an icon alone was not found */
+  .tool.named { color: var(--paint); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; }
+  .tools { margin-left: auto; gap: 0; }
+  .tool { padding: 7px 7px; }
   .route { padding: 12px 14px; gap: 10px; }
   .pick select { min-width: 150px; }
   .route-go { width: 100%; margin-left: 0; }
@@ -297,7 +301,7 @@ dialog.sheet::backdrop { background: rgba(10, 11, 12, .62); }
     </div>
     <div class="tools">
       <button class="tool" id="btnInstall" data-t-label="install" data-icon="download" hidden><span data-t="install"></span></button>
-      <button class="tool" id="btnPhrases" data-t-label="phrases" data-icon="list"><span data-t="phrases"></span></button>
+      <button class="tool named" id="btnPhrases" data-t-label="phrases" data-icon="list"><span data-t="phrases"></span></button>
       <button class="tool" id="btnSaved" data-t-label="saved" data-icon="archive"><span data-t="saved"></span></button>
       <button class="tool" id="btnGlossary" data-t-label="glossary" data-icon="book"><span data-t="glossary"></span></button>
       <button class="tool" id="btnSettings" data-t-label="settings" data-icon="sliders"><span data-t="settings"></span></button>
