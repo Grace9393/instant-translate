@@ -1926,7 +1926,7 @@ const ITCore = (() => {
      was translated into. Listening is held while the device talks and for a moment after,
      so it does not caption its own voice. Pressing stop lets the last line be spoken. */
   const synth = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window ? window.speechSynthesis : null;
-  const voice = { live: new Set(), guard: null, due: 0, back: null, told: '' };
+  const voice = { live: new Set(), guard: null, due: 0, back: null, next: null, told: '' };
   if (synth) try { synth.getVoices(); } catch (e) { /* the list loads in the background */ }
   const canSpeak = kind => !!synth && kind === 'mic';
   function primeVoice() {            /* called inside a tap: Safari only lets a page talk after it has spoken in one */
@@ -1986,11 +1986,15 @@ const ITCore = (() => {
   }
   function sayAgain(text, code) {      /* a tap on a line: said now, in place of whatever is being said */
     if (!synth || !text) return;
-    if (voice.live.size) { hushVoice(); setTimeout(() => sayLine(text, code, true), 80); }      /* a voice wants a moment between stopping and starting */
-    else sayLine(text, code, true);
+    const waiting = !!voice.next;
+    if (voice.live.size || waiting) {      /* a voice wants a moment between stopping and starting; only the latest tap is said */
+      hushVoice();
+      voice.next = setTimeout(() => { voice.next = null; sayLine(text, code, true); }, 80);
+    } else sayLine(text, code, true);
   }
   function hushVoice() {
     if (!synth) return;
+    clearTimeout(voice.next); voice.next = null;
     voice.live.clear();
     try { synth.cancel(); } catch (e) { /* nothing was speaking */ }
     voiceSettled();
