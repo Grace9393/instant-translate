@@ -39,6 +39,16 @@ With the Text source, **朗讀 / Speak** on the translation reads it aloud when 
 when pressed again. It needs no speech recognition, so it works in any phone browser: type or
 dictate with the keyboard, then press Speak.
 
+## Templates
+
+**範本 / Templates** (top bar) holds lines prepared in advance. Tap a line and the device says it in
+the output language, or press **全部播放 / Play all** for the whole set; **慢慢唸 / Slowly** reads
+at a slower pace. A Japanese self-introduction is built in (eight lines, about 45 seconds read
+slowly), with a shorter audiobook opening of lines 1, 2 and 8. Its Japanese is said exactly as
+written, with romaji and a Chinese pronunciation guide shown beneath; it has not been checked by a
+native speaker. For any other output language the Chinese lines are translated first. **我的範本 /
+My template** takes one sentence per line and is kept in this browser.
+
 ## Record and keep
 
 - **錄音 / Record** (next to the start button) records the sound of a Computer audio or

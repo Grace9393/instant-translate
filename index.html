@@ -244,6 +244,21 @@ dialog.sheet::backdrop { background: rgba(10, 11, 12, .62); }
 .ghost:disabled { cursor: default; opacity: .75; }
 .ghost.rec svg.ic { color: var(--signal); }
 .app[data-rec="on"] .ghost.rec { background: none; color: var(--paint); border-color: var(--signal); opacity: 1; }
+.ph-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; }
+.ph-bar .pick { flex: 1 1 150px; min-width: 0; }
+.ph-bar.mid { align-items: center; }
+.ph-bar .pick select { width: 100%; min-width: 0; }
+.ph-note, .ph-msg { margin: 0; font-size: 14px; color: var(--paint-dim); }
+.ph-msg { color: var(--lane); }
+.sheet-in textarea.ph-mine { min-height: 110px; }
+.ph-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; counter-reset: ph; }
+.ph-line { display: grid; grid-template-columns: 1.5em minmax(0, 1fr); gap: 2px 8px; width: 100%; padding: 11px 14px; text-align: start; border: 1px solid var(--line); border-radius: 12px; background: var(--asphalt); }
+.ph-line::before { counter-increment: ph; content: counter(ph); grid-row: 1 / span 4; padding-top: 3px; color: var(--paint-faint); font-variant-numeric: tabular-nums; }
+.ph-line > span { grid-column: 2; overflow-wrap: anywhere; }
+.ph-line:hover { border-color: var(--paint-dim); }
+.ph-line.on { border-color: var(--lane); background: var(--asphalt-lift); }      /* the line being said */
+.ph-out { font-size: 18px; font-weight: 600; line-height: 1.45; }
+.ph-roma, .ph-hint, .ph-src { font-size: 13.5px; line-height: 1.45; color: var(--paint-dim); }
 .saved-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
 .saved-item { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--asphalt); }
 .saved-title { margin: 0; font-weight: 600; }
@@ -282,6 +297,7 @@ dialog.sheet::backdrop { background: rgba(10, 11, 12, .62); }
     </div>
     <div class="tools">
       <button class="tool" id="btnInstall" data-t-label="install" data-icon="download" hidden><span data-t="install"></span></button>
+      <button class="tool" id="btnPhrases" data-t-label="phrases" data-icon="list"><span data-t="phrases"></span></button>
       <button class="tool" id="btnSaved" data-t-label="saved" data-icon="archive"><span data-t="saved"></span></button>
       <button class="tool" id="btnGlossary" data-t-label="glossary" data-icon="book"><span data-t="glossary"></span></button>
       <button class="tool" id="btnSettings" data-t-label="settings" data-icon="sliders"><span data-t="settings"></span></button>
@@ -444,6 +460,25 @@ dialog.sheet::backdrop { background: rgba(10, 11, 12, .62); }
   </div>
 </dialog>
 
+<dialog class="sheet" id="dlgPhrases" aria-labelledby="phTitle">
+  <div class="sheet-in">
+    <h2 id="phTitle" data-t="ph.title"></h2>
+    <p class="sheet-lead" data-t="ph.lead"></p>
+    <div class="ph-bar">
+      <label class="pick"><span data-t="ph.set"></span><select id="phSet"></select></label>
+      <label class="pick"><span data-t="ph.to"></span><select id="phTo"></select></label>
+    </div>
+    <div class="ph-bar mid">
+      <button class="ghost" id="btnPhAll"><span id="btnPhAllIcon" aria-hidden="true"></span><span id="btnPhAllLabel"></span></button>
+      <label class="check"><input type="checkbox" id="chkPhSlow"><span data-t="ph.slow"></span></label>
+    </div>
+    <textarea class="ph-mine" id="phMine" dir="auto" spellcheck="false" data-t-ph="ph.mine.ph" hidden></textarea>
+    <p class="ph-note" id="phNote" hidden></p>
+    <p class="ph-msg" id="phMsg" role="status" hidden></p>
+    <ol class="ph-list" id="phList"></ol>
+    <div class="sheet-foot"><span class="grow"></span><button class="go small" id="btnPhClose" data-t="done"></button></div>
+  </div>
+</dialog>
 <dialog class="sheet" id="dlgSaved" aria-labelledby="svTitle">
   <div class="sheet-in">
     <h2 id="svTitle" data-t="sv.title"></h2>
@@ -1336,7 +1371,7 @@ const ITCore = (() => {
   const DEFAULTS = {
     ui: 'zh', source: 'system', from: 'en-US', to: 'zh-TW', textFrom: 'auto', engine: 'auto', localSR: false,
     capSize: 'm', capFont: 'hei', plate: 'green', showSrc: true, keepLog: true, audible: true, twFix: true, micId: '', wake: true,
-    record: false, saveSessions: true, speak: false,
+    record: false, saveSessions: true, speak: false, phraseSet: 'intro', phraseSlow: true,
   };
   const S = Object.assign({}, DEFAULTS, store.get('settings', null) || {});
   for (const k of ['source', 'from', 'to', 'engine', 'ui']) if (qs.get(k)) S[k] = qs.get(k);
@@ -1360,6 +1395,9 @@ const ITCore = (() => {
       'float.no': '這個瀏覽器不支援浮動視窗，需要電腦版 Chrome 或 Edge 116 以上。',
       'glossary': '詞庫', 'settings': '設定', 'help': '說明', 'close': '關閉', 'cancel': '取消', 'save': '儲存', 'done': '完成',
       'install': '安裝成 App', 'install.done': '已安裝。之後可以從開始功能表或桌面開啟。',
+      'phrases': '範本', 'ph.title': '範本', 'ph.lead': '點一句，裝置就用輸出語言把它唸出來。', 'ph.set': '範本', 'ph.to': '輸出語言',
+      'ph.all': '全部播放', 'ph.stop': '停止', 'ph.slow': '慢慢唸', 'ph.mine': '我的範本', 'ph.mine.ph': '每行寫一句。點一下，就翻成輸出語言並唸出來。',
+      'ph.fail': '有句子翻譯不出來。請檢查網路，再點一次。',
       'speak': '朗讀', 'n.noVoice': '這台裝置沒有{lang}的語音，譯文無法朗讀。',
       'rec': '錄音', 'rec.live': '錄音中', 'rec.fail': '這個瀏覽器無法錄音，這次只會保存逐字稿。',
       'saved': '紀錄', 'sv.title': '紀錄',
@@ -1444,6 +1482,7 @@ const ITCore = (() => {
       'h.2.b': '麥克風', 'h.2.s': '聽現場說話，適合面對面交談或實體會議。開啟「朗讀」後，每句譯文會用對方的語言唸出來；唸的時候暫停收音，唸完再繼續聽。點一下字幕，或逐字稿裡那一句的朗讀圖示，就會再唸一次。',
       'h.3.b': '影音檔', 'h.3.s': '把影片或錄音檔照正常速度播放一次並產生字幕，完成後可以匯出 .srt 字幕檔。',
       'h.4.b': '文字', 'h.4.s': '貼上文字就翻譯。貼上中文時會自動改翻成英文。按譯文上的「朗讀」，裝置會把譯文唸出來。',
+      'h.9.b': '範本', 'h.9.s': '事先備好的句子，點一下就用輸出語言唸出來，也可以整組連續播放。內建一組日文自我介紹；「我的範本」可以自己每行寫一句。',
       'h.5.b': '浮動字幕', 'h.5.s': '把字幕牌變成一個永遠在最上層的小視窗，可以疊在會議或影片上。',
       'h.6.b': '詞庫', 'h.6.s': '公司名、產品名、人名寫進詞庫就不會被亂翻；常聽錯的詞可以設定自動更正。',
       'h.7.b': '資料去哪裡', 'h.7.s': '語音辨識使用 Chrome 的語音服務，聲音會送到 Google。翻譯在「自動」與「只用雲端」時會把文字送到 Google 翻譯；選「只用裝置」則留在這台電腦。逐字稿、紀錄與錄音只存在這個瀏覽器裡，不會上傳。',
@@ -1459,6 +1498,9 @@ const ITCore = (() => {
       'float.no': 'This browser has no floating windows. Use desktop Chrome or Edge 116 or later.',
       'glossary': 'Glossary', 'settings': 'Settings', 'help': 'Help', 'close': 'Close', 'cancel': 'Cancel', 'save': 'Save', 'done': 'Done',
       'install': 'Install as app', 'install.done': 'Installed. Open it from the Start menu or the desktop.',
+      'phrases': 'Templates', 'ph.title': 'Templates', 'ph.lead': 'Tap a line and the device says it in the output language.', 'ph.set': 'Template', 'ph.to': 'Output language',
+      'ph.all': 'Play all', 'ph.stop': 'Stop', 'ph.slow': 'Slowly', 'ph.mine': 'My template', 'ph.mine.ph': 'One sentence per line. Tap one and it is translated into the output language and said.',
+      'ph.fail': 'A line could not be translated. Check the connection and tap again.',
       'speak': 'Speak', 'n.noVoice': 'This device has no {lang} voice, so the translation cannot be read aloud.',
       'rec': 'Record', 'rec.live': 'Recording', 'rec.fail': 'This browser cannot record sound. Only the transcript is kept this time.',
       'saved': 'Records', 'sv.title': 'Records',
@@ -1543,6 +1585,7 @@ const ITCore = (() => {
       'h.2.b': 'Microphone', 'h.2.s': 'Listens to people in the room. Good for a conversation or an in-person meeting. With Speak on, each translated line is read aloud in the other language; listening pauses while it talks and then carries on. Tap a caption, or the speak icon on a transcript line, to hear it again.',
       'h.3.b': 'Media file', 'h.3.s': 'Plays a video or a recording once at normal speed and captions it. Export an .srt subtitle file when it ends.',
       'h.4.b': 'Text', 'h.4.s': 'Paste text and it is translated. Pasted Chinese is translated into English. Press Speak on the translation and the device reads it aloud.',
+      'h.9.b': 'Templates', 'h.9.s': 'Lines prepared in advance: tap one and it is said in the output language, or play the whole set. A Japanese self-introduction is built in; My template takes one sentence per line.',
       'h.5.b': 'Floating captions', 'h.5.s': 'Turns the caption plate into a small window that stays on top of a meeting or a video.',
       'h.6.b': 'Glossary', 'h.6.s': 'Company, product and personal names in the glossary are never translated. Words that are often misheard can be corrected automatically.',
       'h.7.b': 'Where the data goes', 'h.7.s': 'Speech recognition uses Chrome\'s speech service, so sound goes to Google. With Automatic or Cloud only, text goes to Google Translate; with On-device only it stays on this computer. The transcript, the records and their recordings are stored in this browser only and are never uploaded.',
@@ -1584,6 +1627,7 @@ const ITCore = (() => {
     download: '<path d="M12 4.5v10.5"/><path d="M7.5 11l4.5 4.5 4.5-4.5"/><path d="M5 19.5h14"/>',
     say: '<path d="M5.5 5.5h13a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-6.2L8 19.8v-3.3H5.5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z"/><path d="M8.5 10.5v1M12 9.5v3M15.5 10.5v1"/>',
     rec: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.6" fill="currentColor" stroke="none"/>',
+    list: '<rect x="4.5" y="4.5" width="15" height="15" rx="2.5"/><path d="M8.5 9.5h7M8.5 12.5h7M8.5 15.5h4"/>',
     archive: '<path d="M3.5 5h17v4h-17z"/><path d="M5 9v10h14V9"/><path d="M10 13h4"/>',
     trash: '<path d="M5 7.5h14"/><path d="M9.5 7.5v-2h5v2"/><path d="M7 7.5l.9 12h8.2l.9-12"/>',
     close: '<path d="M6.5 6.5l11 11"/><path d="M17.5 6.5l-11 11"/>',
@@ -1929,22 +1973,25 @@ const ITCore = (() => {
   const voice = { live: new Set(), guard: null, due: 0, back: null, next: null, told: '' };
   if (synth) try { synth.getVoices(); } catch (e) { /* the list loads in the background */ }
   const canSpeak = kind => !!synth && kind === 'mic';
-  function primeVoice() {            /* called inside a tap: Safari only lets a page talk after it has spoken in one */
-    if (!synth || !S.speak || voice.live.size || chromeMajor) return;      /* Chrome needs no unlocking */
+  function primeVoice(always) {      /* called inside a tap: Safari only lets a page talk after it has spoken in one */
+    if (!synth || !(always || S.speak) || voice.live.size || chromeMajor) return;      /* Chrome needs no unlocking */
     try { synth.resume(); const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); } catch (e) { /* nothing to unlock */ }
   }
   function noVoice(code, again) {
     if (!again && voice.told === code) return;
     voice.told = code;
-    notice(t('n.noVoice', { lang: langName(code) }), { kind: 'warn', key: 'voice', ms: 9000 });
+    const msg = t('n.noVoice', { lang: langName(code) });
+    if (els.dlgPhrases.open) phTell(msg);      /* a notice would sit behind the open sheet */
+    else notice(msg, { kind: 'warn', key: 'voice', ms: 9000 });
   }
   function paintSay() {
     els.btnTxtSay.hidden = !synth;
     els.btnTxtSayLabel.textContent = t(voice.live.size ? 'text.hush' : 'speak');
   }
   function voiceSettled() {
-    paintSay();
+    paintSay(); paintPhAll();
     if (voice.live.size) return;
+    for (const b of els.phList.querySelectorAll('.on')) b.classList.remove('on');
     clearTimeout(voice.guard); voice.guard = null; voice.due = 0;
     clearTimeout(voice.back);
     voice.back = setTimeout(() => {
@@ -1954,7 +2001,9 @@ const ITCore = (() => {
       ses.listener.release();
     }, 350);
   }
-  function sayLine(text, code, asked) {          /* asked: the user pressed Speak, so a missing voice is reported every time */
+  /* asked: the user pressed something to hear this, so a missing voice is reported every time.
+     opt: { rate, onstart, onend } for one line; onend is not called for a line that is cut off. */
+  function sayLine(text, code, asked, opt) {
     const l = C.lang(code);
     if (!synth || !l || !text) return;
     let all = [];
@@ -1966,11 +2015,17 @@ const ITCore = (() => {
     clearTimeout(voice.back); voice.back = null;
     if (ses.listener && ses.kind === 'mic') ses.listener.hold();      /* other sources do not hear the room */
     let chars = 0;
-    for (const part of parts) {
+    for (const [k, part] of parts.entries()) {
       const u = new SpeechSynthesisUtterance(part);
       u.lang = v ? String(v.lang).replace(/_/g, '-') : l.sr;
       if (v) u.voice = v;
-      const end = () => { if (voice.live.delete(u)) voiceSettled(); };
+      if (opt && opt.rate) u.rate = opt.rate;
+      const end = () => {
+        if (!voice.live.delete(u)) return;
+        if (k === parts.length - 1 && opt && opt.onend) opt.onend();
+        voiceSettled();
+      };
+      u.onstart = () => { if (k === 0 && opt && opt.onstart && voice.live.has(u)) opt.onstart(); };
       u.onend = end;
       u.onerror = e => { if (voice.live.has(u) && /unavailable/.test((e && e.error) || '')) noVoice(code, asked); end(); };
       voice.live.add(u);             /* kept until it ends: Chrome drops the events of an utterance nothing refers to */
@@ -2437,6 +2492,116 @@ const ITCore = (() => {
     }
   }
 
+  /* ── Templates: lines prepared in advance, said at a tap ──
+     A line is said in the output language. Where a template carries that language written
+     out, those words are said as written; otherwise the line is translated first.
+     "My template" is the user's own lines, kept in this browser. */
+  const INTRO = [
+    ['初次見面，我是 Grace，來自台灣。', 'はじめまして。グレースです。台湾から来ました。', 'Hajimemashite. Gurēsu desu. Taiwan kara kimashita.', '哈吉妹媽西貼。古雷—斯 得斯。台灣 卡啦 ki媽西他。'],
+    ['我的關鍵字是「連結」。', '私のキーワードは「つなぐ」です。', 'Watashi no kīwādo wa "tsunagu" desu.', '哇他西 no ki—哇—都 哇 次那古 得斯。'],
+    ['我在台灣經營科技社群。', '台湾でテックコミュニティを作っています。', 'Taiwan de tekku komyuniti o tsukutte imasu.', '台灣 得 貼哭 扣謬你踢 歐 次哭・貼 依媽斯。'],
+    ['我想連結城市與城市、人與人。', '町と町、人と人をつなぎたいです。', 'Machi to machi, hito to hito o tsunagitai desu.', '媽吉 托 媽吉，hi托 托 hi托 歐 次那gi太 得斯。'],
+    ['台灣不只有黃仁勳，還有很多厲害的年輕人。', '台湾は、ジェンスン・フアンだけじゃありません。すごい若者がたくさんいます。', 'Taiwan wa, Jensun Fuan dake ja arimasen. Sugoi wakamono ga takusan imasu.', '台灣 哇，簡森・夫安 搭K 加 阿哩媽鮮。斯勾依 哇卡摸no 嘎 他哭桑 依媽斯。'],
+    ['我想在日本傳達新竹的故事。', '日本で、新竹の物語を伝えたいです。', 'Nihon de, Shinchiku no monogatari o tsutaetai desu.', '你轟 得，心七哭 no 摸no嘎他哩 歐 次他欸太 得斯。'],
+    ['也想向日本學習，把經驗帶回新竹。', 'そして、日本から学んで、新竹に持って帰りたいです。', 'Soshite, Nihon kara manande, Shinchiku ni motte kaeritai desu.', '搜西貼，你轟 卡啦 媽南得，心七哭 你 摸・貼 卡欸哩太 得斯。'],
+    ['請多指教。', 'よろしくお願いします。', 'Yoroshiku onegai shimasu.', '優囉西哭 歐內蓋西媽斯。'],
+  ].map(x => ({ src: x[0], from: 'zh-TW', fixed: { 'ja-JP': { text: x[1], roma: x[2], hint: x[3] } } }));
+  const INTRO_NOTE = {
+    zh: '日文照寫好的句子唸，不經過翻譯；這些短句沒有母語者校過。「・」的地方停半拍（促音）。',
+    en: 'The Japanese is said as written, not translated, and has not been checked by a native speaker. Pause half a beat at "・".',
+  };
+  const TEMPLATES = [
+    { id: 'intro', zh: '1 分鐘自我介紹', en: '1-minute self-introduction', lines: INTRO, note: INTRO_NOTE },
+    { id: 'opening', zh: '有聲書開場（第 1、2、8 句）', en: 'Audiobook opening (lines 1, 2, 8)', lines: [INTRO[0], INTRO[1], INTRO[7]], note: INTRO_NOTE },
+  ];
+  const ph = { run: 0, cache: new Map(), timer: null };
+  function phLines() {
+    if (S.phraseSet === 'mine') {
+      return (store.get('phrases', '') || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean).map(src => ({ src, from: 'auto' }));
+    }
+    return (TEMPLATES.find(x => x.id === S.phraseSet) || TEMPLATES[0]).lines;
+  }
+  function phOut(line, to) {              /* the words to say, where they are known without asking a translator */
+    const f = line.fixed && line.fixed[to];
+    return f ? f.text : line.from === to ? line.src : ph.cache.get(to + '\n' + line.src) || '';
+  }
+  async function phResolve(line, to) {
+    const known = phOut(line, to);
+    if (known) return known;
+    let from = line.from;
+    if (from === 'auto') {
+      from = (await detect(line.src)) || 'auto';
+      if (from === to) return line.src;
+      if (from === 'auto' && S.engine === 'device') return '';
+    }
+    const r = await translator.final(line.src, from, to);
+    if (!r || !r.text) return '';
+    ph.cache.set(to + '\n' + line.src, r.text);
+    return r.text;
+  }
+  function phTell(msg) { els.phMsg.textContent = msg || ''; els.phMsg.hidden = !msg; }
+  function paintPhAll() {
+    const playing = voice.live.size > 0 && els.dlgPhrases.open;
+    els.btnPhAllIcon.innerHTML = icon(playing ? 'stop' : 'play');
+    els.btnPhAllLabel.textContent = t(playing ? 'ph.stop' : 'ph.all');
+  }
+  function paintPhList() {
+    const to = S.to;
+    els.phList.textContent = '';
+    for (const line of phLines()) {
+      const li = document.createElement('li'), b = document.createElement('button');
+      b.type = 'button'; b.className = 'ph-line';
+      const add = (cls, text, code) => {
+        if (!text) return;
+        const el = document.createElement('span'); el.className = cls; el.textContent = text;
+        if (code) { el.lang = htmlLang(code); el.dir = htmlDir(code); } else el.dir = 'auto';
+        b.append(el);
+      };
+      const f = line.fixed && line.fixed[to], out = phOut(line, to);
+      add('ph-out', out || line.src, out ? to : line.from === 'auto' ? '' : line.from);
+      if (f) { add('ph-roma', f.roma, 'en-US'); add('ph-hint', f.hint, 'zh-TW'); }
+      if (out && out !== line.src) add('ph-src', line.src, line.from === 'auto' ? '' : line.from);
+      li.append(b); els.phList.append(li);
+    }
+  }
+  function paintPhrases() {
+    els.phSet.textContent = '';
+    for (const x of TEMPLATES) els.phSet.append(new Option(S.ui === 'zh' ? x.zh : x.en, x.id));
+    els.phSet.append(new Option(t('ph.mine'), 'mine'));
+    if (S.phraseSet !== 'mine' && !TEMPLATES.some(x => x.id === S.phraseSet)) S.phraseSet = TEMPLATES[0].id;
+    els.phSet.value = S.phraseSet;
+    els.phTo.textContent = '';
+    for (const l of C.LANGS) els.phTo.append(new Option(optionLabel(l), l.code));
+    els.phTo.value = S.to;
+    els.chkPhSlow.checked = !!S.phraseSlow;
+    const mine = S.phraseSet === 'mine', set = TEMPLATES.find(x => x.id === S.phraseSet);
+    els.phMine.hidden = !mine;
+    if (mine) els.phMine.value = store.get('phrases', '') || '';
+    const written = !!set && set.lines.some(l => l.fixed && l.fixed[S.to]);
+    els.phNote.hidden = !written;
+    els.phNote.textContent = written ? set.note[S.ui] || set.note.zh : '';
+    phTell('');
+    paintPhList(); paintPhAll();
+  }
+  async function phSay(indexes) {         /* one line, or several in order; a new tap replaces what is being said */
+    const run = ++ph.run, to = S.to, lines = phLines();
+    const busy = voice.live.size > 0 || !!voice.next;
+    hushVoice();
+    primeVoice(true);
+    phTell('');
+    const texts = await Promise.all(indexes.map(i => phResolve(lines[i], to).catch(() => '')));
+    if (busy) await new Promise(r => setTimeout(r, 80));      /* a voice wants a moment between stopping and starting */
+    if (run !== ph.run || !els.dlgPhrases.open) return;
+    paintPhList();                        /* a line just translated now shows its words */
+    if (texts.some(x => !x)) phTell(t(S.engine === 'device' ? 'n.trDetect' : 'ph.fail'));
+    indexes.forEach((i, k) => {
+      if (!texts[k]) return;
+      const mark = on => { const li = els.phList.children[i]; if (li) li.firstChild.classList.toggle('on', on); };
+      sayLine(texts[k], to, true, { rate: S.phraseSlow ? 0.8 : 1, onstart: () => mark(true), onend: () => mark(false) });
+    });
+  }
+  function phStop() { ph.run++; hushVoice(); }
+
   /* ── Copy, export, clear ── */
   async function copyText(text) {
     let ok = false;
@@ -2675,7 +2840,7 @@ const ITCore = (() => {
   }
   function paintHelp() {
     els.helpList.textContent = '';
-    for (let i = 1; i <= 8; i++) {
+    for (const i of [1, 2, 3, 4, 9, 5, 6, 7, 8]) {
       const li = document.createElement('li'), b = document.createElement('b'), s = document.createElement('span');
       b.textContent = t('h.' + i + '.b'); s.textContent = t('h.' + i + '.s');
       li.append(b, s); els.helpList.append(li);
@@ -2739,12 +2904,34 @@ const ITCore = (() => {
     try { offer.prompt(); } catch (e) {}
   });
   els.btnHClose.addEventListener('click', () => els.dlgHelp.close());
+  els.btnPhrases.addEventListener('click', () => { paintPhrases(); els.dlgPhrases.showModal(); });
+  els.btnPhClose.addEventListener('click', () => els.dlgPhrases.close());
+  els.dlgPhrases.addEventListener('close', phStop);
+  els.phList.addEventListener('click', e => {
+    const b = e.target.closest ? e.target.closest('.ph-line') : null;
+    if (b) phSay([[...els.phList.children].indexOf(b.parentNode)]);
+  });
+  els.btnPhAll.addEventListener('click', () => {
+    if (voice.live.size) { phStop(); return; }
+    phSay(phLines().map((x, i) => i));
+  });
+  els.phSet.addEventListener('change', () => { S.phraseSet = els.phSet.value; saveSettings(); phStop(); paintPhrases(); });
+  els.phTo.addEventListener('change', () => {      /* the same setting as "translate into" on the main screen */
+    phStop();
+    els.selTo.value = els.phTo.value; els.selTo.dispatchEvent(new Event('change'));
+    paintPhrases();
+  });
+  els.chkPhSlow.addEventListener('change', () => { S.phraseSlow = els.chkPhSlow.checked; saveSettings(); });
+  els.phMine.addEventListener('input', () => {
+    clearTimeout(ph.timer);
+    ph.timer = setTimeout(() => { phStop(); if (!store.set('phrases', els.phMine.value)) tellStorage(); paintPhList(); }, 400);
+  });
   els.btnRec.addEventListener('click', () => { S.record = !S.record; saveSettings(); paintControls(); });
   els.btnSpeak.addEventListener('click', () => { S.speak = !S.speak; saveSettings(); if (S.speak) primeVoice(); else hushVoice(); paintControls(); });
   els.btnSaved.addEventListener('click', openSaved);
   els.btnSvClose.addEventListener('click', () => els.dlgSaved.close());
   els.dlgSaved.addEventListener('close', () => { els.savedList.textContent = ''; dropSavedUrls(); });      /* stops any playback and frees the sound */
-  for (const d of [els.dlgGlossary, els.dlgSettings, els.dlgHelp, els.dlgSaved]) d.addEventListener('click', e => { if (e.target === d) d.close(); });     /* a click on the backdrop */
+  for (const d of [els.dlgGlossary, els.dlgSettings, els.dlgHelp, els.dlgSaved, els.dlgPhrases]) d.addEventListener('click', e => { if (e.target === d) d.close(); });     /* a click on the backdrop */
   els.btnCopyAll.addEventListener('click', () => { if (log.segs.length) copyText(bilingualText()); else notice(t('nothing'), { kind: 'info', ms: 3000 }); });
   els.btnClear.addEventListener('click', clearLog);
   const closeMenu = () => { els.exportMenu.hidden = true; els.btnExport.setAttribute('aria-expanded', 'false'); };
