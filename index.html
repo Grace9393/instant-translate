@@ -288,6 +288,7 @@ dialog.sheet::backdrop { background: rgba(10, 11, 12, .62); }
     <label class="pick"><span data-t="to"></span><select id="selTo"></select></label>
     <div class="route-go">
       <button class="ghost rec" id="btnRec" data-icon="rec" aria-pressed="false"><span id="btnRecLabel"></span></button>
+      <button class="ghost" id="btnSpeak" data-icon="say" aria-pressed="false"><span data-t="speak"></span></button>
       <button class="ghost" id="btnFloat" data-icon="float" aria-pressed="false"><span id="btnFloatLabel"></span></button>
       <button class="go" id="btnGo"><span id="btnGoIcon" aria-hidden="true"></span><span id="btnGoLabel"></span></button>
     </div>
@@ -1061,7 +1062,7 @@ const ITCore = (() => {
     const MAX_FAILURES = 5, STOP_GRACE_MS = 2000;
     const tracker = createTracker();
 
-    let state = 'idle', rec = null, cfg = null, origin = 0, failures = 0, timer = null, stopping = false, shown = '';
+    let state = 'idle', rec = null, cfg = null, origin = 0, failures = 0, timer = null, stopping = false, shown = '', held = false;
 
     const clock = () => now() - origin;
     function setState(s) { if (s !== state) { state = s; onState(s); } }
@@ -1135,12 +1136,13 @@ const ITCore = (() => {
         if (old) try { old.abort(); } catch (e) { /* already gone */ }
       } else origin = now();
       cfg = { lang: c.lang, track: c.track, local: !!c.local, isAlive: c.isAlive || null };
-      stopping = false; failures = 0;
+      stopping = false; failures = 0; held = false;
       setState('starting');
       open();
     }
     function stop() {
       if (state === 'idle') return;
+      held = false;
       if (!rec) { cancelTimer(); flush(); setState('idle'); return; }
       if (stopping) return;
       stopping = true;
@@ -1154,7 +1156,45 @@ const ITCore = (() => {
       }, STOP_GRACE_MS);
     }
 
-    return { start, stop, state: () => state };
+    /* The app is about to talk. What is on screen becomes a line and the recognizer
+       closes, so the app does not caption its own voice. release() opens it again. */
+    function hold() {
+      if (held || stopping || state === 'idle') return;
+      held = true;
+      const old = rec;
+      rec = null; cancelTimer(); flush();
+      if (old) try { old.abort(); } catch (e) { /* already gone */ }
+      setState('paused');
+    }
+    function release() {
+      if (!held) return;
+      held = false;
+      if (state !== 'paused') return;
+      setState('starting');
+      open();
+    }
+
+    return { start, stop, hold, release, state: () => state };
+  }
+
+  /* ── Reading a line aloud ──
+     The voice for a language: one from the same region first, then any voice of the
+     language, and a voice on the device before one that needs the network. Cantonese
+     never stands in for Mandarin. null when the list has no voice for the language. */
+  function pickVoice(voices, code) {
+    const norm = tag => String(tag || '').replace(/_/g, '-').toLowerCase();
+    const base = tag => { const b = tag.split('-')[0]; return b === 'cmn' ? 'zh' : b; };
+    const region = tag => (tag.match(/-([a-z]{2})(?=-|$)/) || [])[1] || '';
+    const want = norm(code);
+    let best = null, top = 0;
+    for (const v of voices || []) {
+      const tag = norm(v.lang);
+      if (!tag || base(tag) !== base(want)) continue;
+      if (base(want) === 'zh' && region(want) !== region(tag) && /^(hk|mo)$/.test(region(tag))) continue;
+      const score = (region(tag) && region(tag) === region(want) ? 3 : 1) + (v.localService ? 1 : 0);
+      if (score > top) { top = score; best = v; }
+    }
+    return best;
   }
 
   /* ── What a browser can offer ──
@@ -1255,7 +1295,7 @@ const ITCore = (() => {
     LANGS, lang, clean, joinParts, tidy, scriptMismatch,
     parseGlossary, applyFixes, maskTerms, unmaskTerms,
     createTracker, createTranslator, splitForTranslation,
-    srtTime, toSRT, toBilingualText, createListener,
+    srtTime, toSRT, toBilingualText, createListener, pickVoice,
   };
 })();
 </script>
@@ -1288,7 +1328,7 @@ const ITCore = (() => {
   const DEFAULTS = {
     ui: 'zh', source: 'system', from: 'en-US', to: 'zh-TW', textFrom: 'auto', engine: 'auto', localSR: false,
     capSize: 'm', capFont: 'hei', plate: 'green', showSrc: true, keepLog: true, audible: true, twFix: true, micId: '', wake: true,
-    record: false, saveSessions: true,
+    record: false, saveSessions: true, speak: false,
   };
   const S = Object.assign({}, DEFAULTS, store.get('settings', null) || {});
   for (const k of ['source', 'from', 'to', 'engine', 'ui']) if (qs.get(k)) S[k] = qs.get(k);
@@ -1312,6 +1352,7 @@ const ITCore = (() => {
       'float.no': '這個瀏覽器不支援浮動視窗，需要電腦版 Chrome 或 Edge 116 以上。',
       'glossary': '詞庫', 'settings': '設定', 'help': '說明', 'close': '關閉', 'cancel': '取消', 'save': '儲存', 'done': '完成',
       'install': '安裝成 App', 'install.done': '已安裝。之後可以從開始功能表或桌面開啟。',
+      'speak': '朗讀', 'n.noVoice': '這台裝置沒有{lang}的語音，譯文無法朗讀。',
       'rec': '錄音', 'rec.live': '錄音中', 'rec.fail': '這個瀏覽器無法錄音，這次只會保存逐字稿。',
       'saved': '紀錄', 'sv.title': '紀錄',
       'sv.lead': '每次聆聽結束後，逐字稿會存在這裡；開啟「錄音」時，聲音也會一起保存。資料只存在這個瀏覽器裡，不會上傳；清除瀏覽資料時會一併刪除。',
@@ -1321,7 +1362,7 @@ const ITCore = (() => {
       'sv.used': '{n} 筆紀錄，錄音共 {size}', 'sv.kept': '已存到紀錄。', 'sv.keptAudio': '錄音與逐字稿已存到紀錄。', 'sv.open': '開啟紀錄',
       'sv.fail': '這個瀏覽器不允許儲存，無法保存紀錄。',
       's.save': '紀錄', 's.save.on': '每次聆聽結束後存到紀錄',
-      'state.idle': '待機中', 'state.starting': '連線中', 'state.listening': '聆聽中', 'state.restarting': '重新連線中', 'state.stopping': '收尾中',
+      'state.idle': '待機中', 'state.starting': '連線中', 'state.listening': '聆聽中', 'state.restarting': '重新連線中', 'state.stopping': '收尾中', 'state.paused': '朗讀中',
       'engine.device': '裝置端翻譯', 'engine.cloud': '雲端翻譯',
       'inv.system.title': '按「開始聆聽」，{to}字幕會出現在這裡',
       'inv.system.sub': '接著選擇要聽的分頁或整個螢幕，並勾選分享音訊。會議、影片、直播都可以。',
@@ -1392,7 +1433,7 @@ const ITCore = (() => {
       's.general': '一般', 's.ui': '介面語言', 's.keep': '逐字稿', 's.keep.on': '關閉分頁後仍保留在這台電腦', 's.wake': '螢幕', 's.wake.on': '聆聽時不讓螢幕休眠',
       'h.title': '怎麼使用',
       'h.1.b': '電腦聲音', 'h.1.s': '聽這台電腦正在播放的聲音：線上會議、影片、直播。按「開始聆聽」後選分頁或整個螢幕，並勾選分享音訊。選「整個螢幕」可以聽到所有程式的聲音。',
-      'h.2.b': '麥克風', 'h.2.s': '聽現場說話，適合面對面交談或實體會議。',
+      'h.2.b': '麥克風', 'h.2.s': '聽現場說話，適合面對面交談或實體會議。開啟「朗讀」後，每句譯文會用對方的語言唸出來；唸的時候暫停收音，唸完再繼續聽。',
       'h.3.b': '影音檔', 'h.3.s': '把影片或錄音檔照正常速度播放一次並產生字幕，完成後可以匯出 .srt 字幕檔。',
       'h.4.b': '文字', 'h.4.s': '貼上文字就翻譯。貼上中文時會自動改翻成英文。',
       'h.5.b': '浮動字幕', 'h.5.s': '把字幕牌變成一個永遠在最上層的小視窗，可以疊在會議或影片上。',
@@ -1410,6 +1451,7 @@ const ITCore = (() => {
       'float.no': 'This browser has no floating windows. Use desktop Chrome or Edge 116 or later.',
       'glossary': 'Glossary', 'settings': 'Settings', 'help': 'Help', 'close': 'Close', 'cancel': 'Cancel', 'save': 'Save', 'done': 'Done',
       'install': 'Install as app', 'install.done': 'Installed. Open it from the Start menu or the desktop.',
+      'speak': 'Speak', 'n.noVoice': 'This device has no {lang} voice, so the translation cannot be read aloud.',
       'rec': 'Record', 'rec.live': 'Recording', 'rec.fail': 'This browser cannot record sound. Only the transcript is kept this time.',
       'saved': 'Records', 'sv.title': 'Records',
       'sv.lead': 'Each listening session is kept here when it ends, with its sound when Record is on. Everything stays in this browser and is never uploaded; clearing browsing data deletes it.',
@@ -1419,7 +1461,7 @@ const ITCore = (() => {
       'sv.used': '{n} records, {size} of recordings', 'sv.kept': 'Kept in Records.', 'sv.keptAudio': 'Recording and transcript kept in Records.', 'sv.open': 'Open Records',
       'sv.fail': 'This browser does not allow storage, so records cannot be kept.',
       's.save': 'Records', 's.save.on': 'Keep each session in Records when it ends',
-      'state.idle': 'Ready', 'state.starting': 'Connecting', 'state.listening': 'Listening', 'state.restarting': 'Reconnecting', 'state.stopping': 'Finishing',
+      'state.idle': 'Ready', 'state.starting': 'Connecting', 'state.listening': 'Listening', 'state.restarting': 'Reconnecting', 'state.stopping': 'Finishing', 'state.paused': 'Speaking',
       'engine.device': 'On-device translation', 'engine.cloud': 'Cloud translation',
       'inv.system.title': 'Press Start listening and {to} captions appear here',
       'inv.system.sub': 'Then choose the tab or the screen to listen to, and tick the box that shares its audio. Meetings, videos and live streams all work.',
@@ -1490,7 +1532,7 @@ const ITCore = (() => {
       's.general': 'General', 's.ui': 'Interface language', 's.keep': 'Transcript', 's.keep.on': 'Keep it on this computer after the tab closes', 's.wake': 'Screen', 's.wake.on': 'Keep the screen awake while listening',
       'h.title': 'How to use it',
       'h.1.b': 'Computer audio', 'h.1.s': 'Listens to what this computer is playing: online meetings, videos, live streams. Press Start listening, choose a tab or the whole screen, and tick the box that shares audio. The whole screen carries the sound of every program.',
-      'h.2.b': 'Microphone', 'h.2.s': 'Listens to people in the room. Good for a conversation or an in-person meeting.',
+      'h.2.b': 'Microphone', 'h.2.s': 'Listens to people in the room. Good for a conversation or an in-person meeting. With Speak on, each translated line is read aloud in the other language; listening pauses while it talks and then carries on.',
       'h.3.b': 'Media file', 'h.3.s': 'Plays a video or a recording once at normal speed and captions it. Export an .srt subtitle file when it ends.',
       'h.4.b': 'Text', 'h.4.s': 'Paste text and it is translated. Pasted Chinese is translated into English.',
       'h.5.b': 'Floating captions', 'h.5.s': 'Turns the caption plate into a small window that stays on top of a meeting or a video.',
@@ -1532,6 +1574,7 @@ const ITCore = (() => {
     stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor" stroke="none"/>',
     copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/>',
     download: '<path d="M12 4.5v10.5"/><path d="M7.5 11l4.5 4.5 4.5-4.5"/><path d="M5 19.5h14"/>',
+    say: '<path d="M5.5 5.5h13a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-6.2L8 19.8v-3.3H5.5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z"/><path d="M8.5 10.5v1M12 9.5v3M15.5 10.5v1"/>',
     rec: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.6" fill="currentColor" stroke="none"/>',
     archive: '<path d="M3.5 5h17v4h-17z"/><path d="M5 9v10h14V9"/><path d="M10 13h4"/>',
     trash: '<path d="M5 7.5h14"/><path d="M9.5 7.5v-2h5v2"/><path d="M7 7.5l.9 12h8.2l.9-12"/>',
@@ -1831,19 +1874,20 @@ const ITCore = (() => {
     ses.liveTgt = ''; ses.liveFor = '';
     log.segs.push(seg);
     addRow(seg); renderPlate(); saveLogSoon();
-    translateSeg(seg);
+    translateSeg(seg, S.speak && canSpeak(ses.kind));
     if (C.scriptMismatch(seg.src, seg.from)) {
       if (++ses.odd >= 2 && !ses.told.odd) { ses.told.odd = true; notice(t('n.mismatch', { lang: langName(seg.from) }), { kind: 'info', key: 'odd' }); }
     } else ses.odd = 0;
   }
   function paintSeg(seg) { paintRow(seg); renderPlate(); }
-  function translateSeg(seg) {
+  function translateSeg(seg, aloud) {
     if (seg.from === seg.to) return;
     seg.pending = true; seg.failed = false;
     translator.final(seg.src, seg.from, seg.to).then(r => {
       seg.pending = false;
       if (r.engine || r.text) {
         seg.tgt = r.text; seg.engine = r.engine;
+        if (aloud && S.speak) sayLine(seg.tgt, seg.to);          /* once, as first translated; a later refinement is not repeated */
         r.refine.then(better => { if (better) { seg.tgt = better.text; seg.engine = better.engine; paintSeg(seg); saveLogSoon(); } });
         clearNotice('tr');
         retryFailed();
@@ -1859,6 +1903,69 @@ const ITCore = (() => {
     let n = 0;
     for (const s of log.segs) if (s.failed && !s.pending && n++ < 8) translateSeg(s);
   }
+
+  /* ── Speaking the translation ──
+     With Speak on, each finished line from the microphone is read aloud in the language it
+     was translated into. Listening is held while the device talks and for a moment after,
+     so it does not caption its own voice. Pressing stop lets the last line be spoken. */
+  const synth = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window ? window.speechSynthesis : null;
+  const voice = { live: new Set(), guard: null, due: 0, back: null, told: '' };
+  if (synth) try { synth.getVoices(); } catch (e) { /* the list loads in the background */ }
+  const canSpeak = kind => !!synth && kind === 'mic';
+  function primeVoice() {            /* called inside a tap: a phone only lets a page talk after one */
+    if (!synth || !S.speak || voice.live.size) return;
+    try { synth.resume(); const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); } catch (e) { /* nothing to unlock */ }
+  }
+  function voiceSettled() {
+    if (voice.live.size) return;
+    clearTimeout(voice.guard); voice.guard = null; voice.due = 0;
+    clearTimeout(voice.back);
+    voice.back = setTimeout(() => {
+      voice.back = null;
+      if (voice.live.size || !ses.listener) return;
+      const now = Date.now(); ses.soundAt = now; ses.wordAt = now;      /* the pause was ours, not a silence */
+      ses.listener.release();
+    }, 350);
+  }
+  function sayLine(text, code) {
+    const l = C.lang(code);
+    if (!synth || !l || !text) return;
+    let all = [];
+    try { all = synth.getVoices() || []; } catch (e) { all = []; }
+    const v = C.pickVoice(all, l.sr);
+    if (!v && all.length) {          /* the device lists its voices and none speaks this language */
+      if (voice.told !== code) { voice.told = code; notice(t('n.noVoice', { lang: langName(code) }), { kind: 'warn', key: 'voice', ms: 9000 }); }
+      return;
+    }
+    const parts = C.splitForTranslation(text, 90).map(p => p.text.trim()).filter(Boolean);      /* short pieces: Chrome cuts a long utterance off */
+    if (!parts.length) return;
+    clearTimeout(voice.back); voice.back = null;
+    if (ses.listener) ses.listener.hold();
+    let chars = 0;
+    for (const part of parts) {
+      const u = new SpeechSynthesisUtterance(part);
+      u.lang = v ? String(v.lang).replace(/_/g, '-') : l.sr;
+      if (v) u.voice = v;
+      const end = () => { if (voice.live.delete(u)) voiceSettled(); };
+      u.onend = end; u.onerror = end;
+      voice.live.add(u);             /* kept until it ends: Chrome drops the events of an utterance nothing refers to */
+      chars += part.length;
+      try { synth.speak(u); } catch (e) { voice.live.delete(u); }
+    }
+    /* a voice that never reports its end must not leave the microphone closed */
+    const now = Date.now();
+    voice.due = Math.max(voice.due, now) + 5000 + chars * 350;
+    clearTimeout(voice.guard);
+    voice.guard = setTimeout(hushVoice, voice.due - now);
+    voiceSettled();
+  }
+  function hushVoice() {
+    if (!synth) return;
+    voice.live.clear();
+    try { synth.cancel(); } catch (e) { /* nothing was speaking */ }
+    voiceSettled();
+  }
+
   function heardWords() {
     ses.wordAt = Date.now();
     if (ses.told.words) { ses.told.words = false; clearNotice('words'); }
@@ -2019,6 +2126,7 @@ const ITCore = (() => {
   async function go() {
     if (S.source === 'text' || ses.opening) return;
     if (ses.phase !== 'idle') { stop(); return; }
+    if (canSpeak(S.source)) primeVoice();
     ses.opening = true;
     clearNotice();
     try { await begin(S.source); } finally { ses.opening = false; paintControls(); }
@@ -2051,6 +2159,7 @@ const ITCore = (() => {
     ses.listener = C.createListener({ SR, now: cap.clock, onLive, onCommit, onState, onError });
     if (cap.onEnded) cap.onEnded(() => { if (ses.cap === cap && ses.phase !== 'idle' && ses.phase !== 'stopping') { notice(t('n.shareEnded'), { kind: 'info' }); stop(); } });
     ses.listener.start({ lang: C.lang(from).sr, track: cap.track, local, isAlive: cap.isAlive });
+    if (voice.live.size) ses.listener.hold();
     startMeter(cap);
     holdAwake();
   }
@@ -2401,6 +2510,8 @@ const ITCore = (() => {
     els.textPane.hidden = src !== 'text';
     els.btnGo.hidden = src === 'text'; els.btnFloat.hidden = src === 'text' || !HAS_PIP;
     const recording = running && !!ses.rec;
+    els.btnSpeak.hidden = !canSpeak(src);
+    els.btnSpeak.setAttribute('aria-pressed', String(!!S.speak));
     els.btnRec.hidden = !canRecord(src);
     els.btnRec.disabled = running;                       /* decided when listening starts */
     els.btnRec.setAttribute('aria-pressed', String(!!S.record && !recording));
@@ -2549,6 +2660,7 @@ const ITCore = (() => {
     if (ses.phase !== 'idle' && ses.phase !== 'stopping' && ses.listener && ses.cap) {      /* a new spoken language, same session */
       ses.from = S.from; ses.odd = 0; ses.told.odd = false; clearNotice('odd');
       ses.listener.start({ lang: C.lang(S.from).sr, track: ses.cap.track, local: false, isAlive: ses.cap.isAlive });
+      if (voice.live.size) ses.listener.hold();
     }
     paintShield(); renderPlate();
   });
@@ -2593,6 +2705,7 @@ const ITCore = (() => {
   });
   els.btnHClose.addEventListener('click', () => els.dlgHelp.close());
   els.btnRec.addEventListener('click', () => { S.record = !S.record; saveSettings(); paintControls(); });
+  els.btnSpeak.addEventListener('click', () => { S.speak = !S.speak; saveSettings(); if (S.speak) primeVoice(); else hushVoice(); paintControls(); });
   els.btnSaved.addEventListener('click', openSaved);
   els.btnSvClose.addEventListener('click', () => els.dlgSaved.close());
   els.dlgSaved.addEventListener('close', () => { els.savedList.textContent = ''; dropSavedUrls(); });      /* stops any playback and frees the sound */
