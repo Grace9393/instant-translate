@@ -46,8 +46,13 @@ the output language, or press **全部播放 / Play all** for the whole set; **�
 at a slower pace. A Japanese self-introduction is built in (eight lines, about 45 seconds read
 slowly), with a shorter audiobook opening of lines 1, 2 and 8. Its Japanese is said exactly as
 written, with romaji and a Chinese pronunciation guide shown beneath; it has not been checked by a
-native speaker. For any other output language the Chinese lines are translated first. **我的範本 /
-My template** takes one sentence per line and is kept in this browser.
+native speaker. A second built-in set, 現場應對, has three Japanese lines for when guests arrive.
+For any other output language the Chinese lines are translated first.
+
+**我的範本 / My template** is your own set, kept in this browser. Type one sentence per line, or
+press **錄音輸入 / Dictate** and say them: each sentence becomes a line, in the spoken language
+chosen beside the button. Dictation needs a browser with speech recognition; without it the
+button is not shown and typing still works.
 
 ## Record and keep
 
