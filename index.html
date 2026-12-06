@@ -192,7 +192,8 @@ body.floating .cap.past .cap-zh { font-size: clamp(15px, 6vh + .8vw, calc(var(--
 .plate-btn:hover { background: var(--paint); color: var(--sign-shade); }
 .plate-btn { white-space: nowrap; flex: none; }
 .plate-btn + .plate-btn { margin-left: 8px; }
-@media (max-width: 480px) { #textPlate .plate-engine { display: none; } }      /* no room beside two buttons on a phone */
+@media (max-width: 480px) { #btnTxtCopy span { display: none; } }      /* a phone has room for the shield, Speak and a copy icon */
+@media (max-width: 380px) { #textPlate .plate-engine { display: none; } }
 
 /* transcript */
 .log { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-left: 1px solid var(--line); padding-left: 22px; }
@@ -353,7 +354,7 @@ dialog.sheet::backdrop { background: rgba(10, 11, 12, .62); }
             <div class="shield"><b id="tShieldFrom"></b><span data-icon="arrow" aria-hidden="true"></span><b id="tShieldTo"></b></div>
             <span class="plate-engine" id="tEngine"></span>
             <button class="plate-btn" id="btnTxtSay" data-icon="say"><span id="btnTxtSayLabel"></span></button>
-            <button class="plate-btn" id="btnTxtCopy" data-icon="copy"><span data-t="text.copy"></span></button>
+            <button class="plate-btn" id="btnTxtCopy" data-icon="copy" data-t-label="text.copy"><span data-t="text.copy"></span></button>
           </header>
           <div class="text-out" id="txtOut"></div>
         </section>
