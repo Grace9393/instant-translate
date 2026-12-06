@@ -48,7 +48,8 @@ remembered per template); **慢慢唸 / Slowly** reads
 at a slower pace. A Japanese self-introduction is built in (eight lines, about 45 seconds read
 slowly), with a shorter audiobook opening of lines 1, 2 and 8. Its Japanese is said exactly as
 written, with romaji and a Chinese pronunciation guide shown beneath; it has not been checked by a
-native speaker. A second built-in set, 現場應對, has three Japanese lines for when guests arrive.
+native speaker. Two more built-in sets: 新竹議題, six Japanese lines about Hsinchu to pick from, and 現場應對,
+three lines for when guests arrive.
 For any other output language the Chinese lines are translated first.
 
 **我的範本 / My template** is your own set, kept in this browser. Type one sentence per line, or
