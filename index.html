@@ -138,6 +138,7 @@ option { background: var(--asphalt-deep); color: var(--paint); }
 .meter[data-level="4"] i:nth-child(-n+4), .meter[data-level="5"] i { background: var(--paint); }
 .plate-body { position: relative; flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: calc(var(--cap-size) * .34); padding: 8px 26px 22px; }
 .cap { flex: none; }
+.cap.again { cursor: pointer; }      /* a finished line: a tap says it again */
 .cap-zh { margin: 0; font-family: var(--cap-font); font-size: var(--cap-size); line-height: 1.26; font-weight: 700; letter-spacing: .01em; overflow-wrap: anywhere; text-wrap: pretty; }
 .cap-zh:lang(ar) { letter-spacing: 0; line-height: 1.5; }   /* Arabic letters join; spacing would pull them apart */
 .cap-src { margin: calc(var(--cap-size) * .14) 0 0; font-size: max(15px, calc(var(--cap-size) * .4)); line-height: 1.32; font-stretch: 92%; color: rgba(244, 245, 239, .84); overflow-wrap: anywhere; }
@@ -191,7 +192,8 @@ body.floating .cap.past .cap-zh { font-size: clamp(15px, 6vh + .8vw, calc(var(--
 .plate-btn:hover { background: var(--paint); color: var(--sign-shade); }
 .plate-btn { white-space: nowrap; flex: none; }
 .plate-btn + .plate-btn { margin-left: 8px; }
-@media (max-width: 480px) { #textPlate .plate-engine { display: none; } }      /* no room beside two buttons on a phone */
+@media (max-width: 480px) { #btnTxtCopy span { display: none; } }      /* a phone has room for the shield, Speak and a copy icon */
+@media (max-width: 380px) { #textPlate .plate-engine { display: none; } }
 
 /* transcript */
 .log { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-left: 1px solid var(--line); padding-left: 22px; }
@@ -207,8 +209,10 @@ body.floating .cap.past .cap-zh { font-size: clamp(15px, 6vh + .8vw, calc(var(--
 .row-src { margin: 2px 0 0; font-size: 13.5px; line-height: 1.4; color: var(--paint-dim); overflow-wrap: anywhere; }
 .row.rescued .row-src::before { content: "≈ "; color: var(--lane); }
 .row.waiting .row-zh { color: var(--paint-faint); }
+.row-acts { display: flex; gap: 2px; }
 .row .icon-btn { width: 28px; height: 28px; opacity: 0; }
 .row:hover .icon-btn, .row .icon-btn:focus-visible { opacity: 1; }
+@media (hover: none) { .row .icon-btn { opacity: .75; } }      /* a touch screen has no hover to reveal them */
 .row .icon-btn svg.ic { width: 15px; height: 15px; }
 .menu { position: absolute; right: 0; top: 38px; z-index: 5; min-width: 250px; padding: 6px; border-radius: 10px; background: var(--asphalt-deep); border: 1px solid var(--line); box-shadow: 0 18px 30px -12px rgba(0, 0, 0, .7); display: grid; }
 .menu button { text-align: left; padding: 9px 10px; border: 0; border-radius: 6px; background: none; }
@@ -350,7 +354,7 @@ dialog.sheet::backdrop { background: rgba(10, 11, 12, .62); }
             <div class="shield"><b id="tShieldFrom"></b><span data-icon="arrow" aria-hidden="true"></span><b id="tShieldTo"></b></div>
             <span class="plate-engine" id="tEngine"></span>
             <button class="plate-btn" id="btnTxtSay" data-icon="say"><span id="btnTxtSayLabel"></span></button>
-            <button class="plate-btn" id="btnTxtCopy" data-icon="copy"><span data-t="text.copy"></span></button>
+            <button class="plate-btn" id="btnTxtCopy" data-icon="copy" data-t-label="text.copy"><span data-t="text.copy"></span></button>
           </header>
           <div class="text-out" id="txtOut"></div>
         </section>
@@ -1378,7 +1382,7 @@ const ITCore = (() => {
       'inv.file.ready.sub': '檔案會照正常速度播放一次，邊播邊出字幕，結束後可以匯出字幕檔。',
       'inv.wait': '正在聽。有人說話時，字幕會出現在這裡。',
       'log.title': '逐字稿', 'log.empty': '每一句話會依序留在這裡，可以複製，或匯出成文字檔、字幕檔。',
-      'log.copy': '複製全部', 'log.export': '匯出', 'log.clear': '清除逐字稿', 'log.copyLine': '複製這一句', 'row.later': '譯文稍後補上',
+      'log.copy': '複製全部', 'log.export': '匯出', 'log.clear': '清除逐字稿', 'log.copyLine': '複製這一句', 'log.sayLine': '再唸一次', 'row.later': '譯文稍後補上',
       'export.txt': '雙語文字檔 (.txt)', 'export.srtTgt': '字幕檔：譯文 (.srt)', 'export.srtBoth': '字幕檔：譯文加原文 (.srt)', 'export.srtSrc': '字幕檔：原文 (.srt)',
       'legend': '≈ 這一句有聽到，但語音辨識沒有確認，內容可能不完整。',
       'copied': '已複製。', 'copyFail': '無法複製，請手動選取文字。', 'cleared': '逐字稿已清除。', 'undo': '復原', 'nothing': '還沒有內容。',
@@ -1437,7 +1441,7 @@ const ITCore = (() => {
       's.general': '一般', 's.ui': '介面語言', 's.keep': '逐字稿', 's.keep.on': '關閉分頁後仍保留在這台電腦', 's.wake': '螢幕', 's.wake.on': '聆聽時不讓螢幕休眠',
       'h.title': '怎麼使用',
       'h.1.b': '電腦聲音', 'h.1.s': '聽這台電腦正在播放的聲音：線上會議、影片、直播。按「開始聆聽」後選分頁或整個螢幕，並勾選分享音訊。選「整個螢幕」可以聽到所有程式的聲音。',
-      'h.2.b': '麥克風', 'h.2.s': '聽現場說話，適合面對面交談或實體會議。開啟「朗讀」後，每句譯文會用對方的語言唸出來；唸的時候暫停收音，唸完再繼續聽。',
+      'h.2.b': '麥克風', 'h.2.s': '聽現場說話，適合面對面交談或實體會議。開啟「朗讀」後，每句譯文會用對方的語言唸出來；唸的時候暫停收音，唸完再繼續聽。點一下字幕，或逐字稿裡那一句的朗讀圖示，就會再唸一次。',
       'h.3.b': '影音檔', 'h.3.s': '把影片或錄音檔照正常速度播放一次並產生字幕，完成後可以匯出 .srt 字幕檔。',
       'h.4.b': '文字', 'h.4.s': '貼上文字就翻譯。貼上中文時會自動改翻成英文。按譯文上的「朗讀」，裝置會把譯文唸出來。',
       'h.5.b': '浮動字幕', 'h.5.s': '把字幕牌變成一個永遠在最上層的小視窗，可以疊在會議或影片上。',
@@ -1477,7 +1481,7 @@ const ITCore = (() => {
       'inv.file.ready.sub': 'The file plays once at normal speed with captions. When it ends you can export a subtitle file.',
       'inv.wait': 'Listening. Captions appear here when someone speaks.',
       'log.title': 'Transcript', 'log.empty': 'Every sentence is kept here in order. Copy it, or export a text or subtitle file.',
-      'log.copy': 'Copy all', 'log.export': 'Export', 'log.clear': 'Clear transcript', 'log.copyLine': 'Copy this sentence', 'row.later': 'Translation to follow',
+      'log.copy': 'Copy all', 'log.export': 'Export', 'log.clear': 'Clear transcript', 'log.copyLine': 'Copy this sentence', 'log.sayLine': 'Say it again', 'row.later': 'Translation to follow',
       'export.txt': 'Bilingual text (.txt)', 'export.srtTgt': 'Subtitles: translation (.srt)', 'export.srtBoth': 'Subtitles: translation and original (.srt)', 'export.srtSrc': 'Subtitles: original (.srt)',
       'legend': '≈ Heard, but never confirmed by the speech recognizer. It may be incomplete.',
       'copied': 'Copied.', 'copyFail': 'Copying is blocked. Select the text by hand.', 'cleared': 'Transcript cleared.', 'undo': 'Undo', 'nothing': 'Nothing here yet.',
@@ -1536,7 +1540,7 @@ const ITCore = (() => {
       's.general': 'General', 's.ui': 'Interface language', 's.keep': 'Transcript', 's.keep.on': 'Keep it on this computer after the tab closes', 's.wake': 'Screen', 's.wake.on': 'Keep the screen awake while listening',
       'h.title': 'How to use it',
       'h.1.b': 'Computer audio', 'h.1.s': 'Listens to what this computer is playing: online meetings, videos, live streams. Press Start listening, choose a tab or the whole screen, and tick the box that shares audio. The whole screen carries the sound of every program.',
-      'h.2.b': 'Microphone', 'h.2.s': 'Listens to people in the room. Good for a conversation or an in-person meeting. With Speak on, each translated line is read aloud in the other language; listening pauses while it talks and then carries on.',
+      'h.2.b': 'Microphone', 'h.2.s': 'Listens to people in the room. Good for a conversation or an in-person meeting. With Speak on, each translated line is read aloud in the other language; listening pauses while it talks and then carries on. Tap a caption, or the speak icon on a transcript line, to hear it again.',
       'h.3.b': 'Media file', 'h.3.s': 'Plays a video or a recording once at normal speed and captions it. Export an .srt subtitle file when it ends.',
       'h.4.b': 'Text', 'h.4.s': 'Paste text and it is translated. Pasted Chinese is translated into English. Press Speak on the translation and the device reads it aloud.',
       'h.5.b': 'Floating captions', 'h.5.s': 'Turns the caption plate into a small window that stays on top of a meeting or a video.',
@@ -1762,7 +1766,15 @@ const ITCore = (() => {
     const copy = document.createElement('button');
     copy.className = 'icon-btn'; copy.innerHTML = icon('copy'); copy.title = t('log.copyLine'); copy.setAttribute('aria-label', t('log.copyLine'));
     copy.addEventListener('click', () => copyText(seg.from === seg.to ? seg.src : seg.tgt || seg.src));
-    row.append(time, box, copy);
+    const acts = document.createElement('div'); acts.className = 'row-acts';
+    if (synth) {
+      const say = document.createElement('button');
+      say.className = 'icon-btn'; say.innerHTML = icon('say'); say.title = t('log.sayLine'); say.setAttribute('aria-label', t('log.sayLine'));
+      say.addEventListener('click', () => sayAgain(seg.from === seg.to ? seg.src : seg.tgt, seg.to));
+      acts.append(say);
+    }
+    acts.append(copy);
+    row.append(time, box, acts);
     list.append(row);
     paintRow(seg);
     els.logEmpty.hidden = true;
@@ -1826,6 +1838,7 @@ const ITCore = (() => {
     items.forEach((it, i) => {
       const cap = document.createElement('div');
       cap.className = 'cap' + (i < head ? ' past' : '') + (it.live ? ' live' : '') + (it.rescued ? ' rescued' : '') + (it.top ? '' : ' bare');
+      if (synth && it.top && !it.live) { cap.classList.add('again'); cap.title = t('log.sayLine'); cap.sayText = it.top; cap.sayLang = it.to; }
       if (it.top) { const p = document.createElement('p'); p.className = 'cap-zh'; p.lang = htmlLang(it.to); p.dir = htmlDir(it.to); p.textContent = it.top; cap.append(p); }
       if (it.src) { const p = document.createElement('p'); p.className = 'cap-src'; p.lang = htmlLang(it.from); p.dir = htmlDir(it.from); p.textContent = it.src; cap.append(p); }
       body.append(cap);
@@ -1913,7 +1926,7 @@ const ITCore = (() => {
      was translated into. Listening is held while the device talks and for a moment after,
      so it does not caption its own voice. Pressing stop lets the last line be spoken. */
   const synth = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window ? window.speechSynthesis : null;
-  const voice = { live: new Set(), guard: null, due: 0, back: null, told: '' };
+  const voice = { live: new Set(), guard: null, due: 0, back: null, next: null, told: '' };
   if (synth) try { synth.getVoices(); } catch (e) { /* the list loads in the background */ }
   const canSpeak = kind => !!synth && kind === 'mic';
   function primeVoice() {            /* called inside a tap: Safari only lets a page talk after it has spoken in one */
@@ -1951,7 +1964,7 @@ const ITCore = (() => {
     const parts = C.splitForTranslation(text, 90).map(p => p.text.trim()).filter(Boolean);      /* short pieces: Chrome cuts a long utterance off */
     if (!parts.length) return;
     clearTimeout(voice.back); voice.back = null;
-    if (ses.listener) ses.listener.hold();
+    if (ses.listener && ses.kind === 'mic') ses.listener.hold();      /* other sources do not hear the room */
     let chars = 0;
     for (const part of parts) {
       const u = new SpeechSynthesisUtterance(part);
@@ -1971,8 +1984,17 @@ const ITCore = (() => {
     voice.guard = setTimeout(hushVoice, voice.due - now);
     voiceSettled();
   }
+  function sayAgain(text, code) {      /* a tap on a line: said now, in place of whatever is being said */
+    if (!synth || !text) return;
+    const waiting = !!voice.next;
+    if (voice.live.size || waiting) {      /* a voice wants a moment between stopping and starting; only the latest tap is said */
+      hushVoice();
+      voice.next = setTimeout(() => { voice.next = null; sayLine(text, code, true); }, 80);
+    } else sayLine(text, code, true);
+  }
   function hushVoice() {
     if (!synth) return;
+    clearTimeout(voice.next); voice.next = null;
     voice.live.clear();
     try { synth.cancel(); } catch (e) { /* nothing was speaking */ }
     voiceSettled();
@@ -2171,7 +2193,7 @@ const ITCore = (() => {
     ses.listener = C.createListener({ SR, now: cap.clock, onLive, onCommit, onState, onError });
     if (cap.onEnded) cap.onEnded(() => { if (ses.cap === cap && ses.phase !== 'idle' && ses.phase !== 'stopping') { notice(t('n.shareEnded'), { kind: 'info' }); stop(); } });
     ses.listener.start({ lang: C.lang(from).sr, track: cap.track, local, isAlive: cap.isAlive });
-    if (voice.live.size) ses.listener.hold();
+    if (voice.live.size && kind === 'mic') ses.listener.hold();
     startMeter(cap);
     holdAwake();
   }
@@ -2673,7 +2695,7 @@ const ITCore = (() => {
     if (ses.phase !== 'idle' && ses.phase !== 'stopping' && ses.listener && ses.cap) {      /* a new spoken language, same session */
       ses.from = S.from; ses.odd = 0; ses.told.odd = false; clearNotice('odd');
       ses.listener.start({ lang: C.lang(S.from).sr, track: ses.cap.track, local: false, isAlive: ses.cap.isAlive });
-      if (voice.live.size) ses.listener.hold();
+      if (voice.live.size && ses.kind === 'mic') ses.listener.hold();
     }
     paintShield(); renderPlate();
   });
@@ -2738,6 +2760,10 @@ const ITCore = (() => {
   els.txtIn.addEventListener('input', textChanged);
   els.btnTxtClear.addEventListener('click', () => { els.txtIn.value = ''; textChanged(); els.txtIn.focus(); });
   els.btnTxtCopy.addEventListener('click', () => { if (els.txtOut.textContent.trim()) copyText(els.txtOut.textContent); });
+  els.plateBody.addEventListener('click', e => {
+    const cap = e.target.closest ? e.target.closest('.cap.again') : null;
+    if (cap && !String(getSelection ? getSelection() : '')) sayAgain(cap.sayText, cap.sayLang);      /* not while text is being selected */
+  });
   els.btnTxtSay.addEventListener('click', () => {
     if (voice.live.size) { hushVoice(); return; }
     const text = els.txtOut.textContent.replace(/…/g, ' ').trim();

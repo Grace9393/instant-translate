@@ -32,6 +32,9 @@ Japanese. Listening pauses while the device talks, so it does not caption its ow
 carries on when it has finished; words spoken over it are not heard. The voice is the device's
 own, so a language is spoken only if the device has a voice for it.
 
+A line can be heard again: tap a finished caption on the plate, or the speak icon on its line
+in the transcript. This works whether Speak is on or off, and after listening has stopped.
+
 With the Text source, **朗讀 / Speak** on the translation reads it aloud when pressed, and stops
 when pressed again. It needs no speech recognition, so it works in any phone browser: type or
 dictate with the keyboard, then press Speak.
