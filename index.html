@@ -2510,9 +2510,15 @@ const ITCore = (() => {
     zh: '日文照寫好的句子唸，不經過翻譯；這些短句沒有母語者校過。「・」的地方停半拍（促音）。',
     en: 'The Japanese is said as written, not translated, and has not been checked by a native speaker. Pause half a beat at "・".',
   };
+  const GUESTS = [
+    ['不好意思。', 'すみません。', 'Sumimasen.', '斯米媽鮮。'],
+    ['我處理一下。', '少々お待ちください。すぐ対応します。', 'Shōshō omachi kudasai. Sugu taiō shimasu.', '修—修— 歐媽吉 哭搭賽。斯古 太歐— 西媽斯。'],
+    ['夥伴，外賓來了，冷靜一下。', 'みんな、お客様がいらっしゃいました。落ち着いていきましょう。', 'Minna, okyakusama ga irasshaimashita. Ochitsuite ikimashō.', '民那，歐kya哭薩媽 嘎 依啦・蝦依媽西他。歐吉次依貼 依ki媽修—。'],
+  ].map(x => ({ src: x[0], from: 'zh-TW', fixed: { 'ja-JP': { text: x[1], roma: x[2], hint: x[3] } } }));
   const TEMPLATES = [
     { id: 'intro', zh: '1 分鐘自我介紹', en: '1-minute self-introduction', lines: INTRO, note: INTRO_NOTE },
     { id: 'opening', zh: '有聲書開場（第 1、2、8 句）', en: 'Audiobook opening (lines 1, 2, 8)', lines: [INTRO[0], INTRO[1], INTRO[7]], note: INTRO_NOTE },
+    { id: 'guests', zh: '現場應對（外賓來了）', en: 'On the spot (guests arriving)', lines: GUESTS, note: INTRO_NOTE },
   ];
   const ph = { run: 0, cache: new Map(), timer: null };
   function phLines() {
