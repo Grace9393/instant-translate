@@ -17,7 +17,7 @@ The whole app is `index.html`. It also runs straight from disk, with no server.
 | Computer audio | an online meeting, a video or a live stream playing on this computer |
 | Microphone | people talking in the room; with **朗讀 / Speak** on, each translated line is read aloud |
 | Media file | a video or a recording, captioned once at normal speed, with `.srt` export |
-| Text | pasted text; pasted Chinese is translated into English |
+| Text | pasted or typed text; pasted Chinese is translated into English; **朗讀 / Speak** reads the translation aloud |
 
 The caption plate can float above other windows. A glossary keeps company, product and personal
 names from being translated and corrects words that are often misheard. Seventeen languages
@@ -31,6 +31,10 @@ line aloud in the language it was translated into: speak Chinese, the device say
 Japanese. Listening pauses while the device talks, so it does not caption its own voice, and
 carries on when it has finished; words spoken over it are not heard. The voice is the device's
 own, so a language is spoken only if the device has a voice for it.
+
+With the Text source, **朗讀 / Speak** on the translation reads it aloud when pressed, and stops
+when pressed again. It needs no speech recognition, so it works in any phone browser: type or
+dictate with the keyboard, then press Speak.
 
 ## Record and keep
 

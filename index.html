@@ -189,6 +189,9 @@ body.floating .cap.past .cap-zh { font-size: clamp(15px, 6vh + .8vw, calc(var(--
 .text-out:empty::before { content: attr(data-empty); color: rgba(244, 245, 239, .6); font-weight: 400; }
 .plate-btn { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; border: 1.5px solid var(--paint); background: none; color: var(--paint); font-size: 14px; }
 .plate-btn:hover { background: var(--paint); color: var(--sign-shade); }
+.plate-btn { white-space: nowrap; flex: none; }
+.plate-btn + .plate-btn { margin-left: 8px; }
+@media (max-width: 480px) { #textPlate .plate-engine { display: none; } }      /* no room beside two buttons on a phone */
 
 /* transcript */
 .log { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-left: 1px solid var(--line); padding-left: 22px; }
@@ -346,6 +349,7 @@ dialog.sheet::backdrop { background: rgba(10, 11, 12, .62); }
           <header class="plate-head">
             <div class="shield"><b id="tShieldFrom"></b><span data-icon="arrow" aria-hidden="true"></span><b id="tShieldTo"></b></div>
             <span class="plate-engine" id="tEngine"></span>
+            <button class="plate-btn" id="btnTxtSay" data-icon="say"><span id="btnTxtSayLabel"></span></button>
             <button class="plate-btn" id="btnTxtCopy" data-icon="copy"><span data-t="text.copy"></span></button>
           </header>
           <div class="text-out" id="txtOut"></div>
@@ -1381,7 +1385,7 @@ const ITCore = (() => {
       'drop.title': '把影片或錄音檔拖到這裡', 'drop.pick': '選擇檔案', 'drop.note': '。檔案不會上傳；只有聲音會送去做語音辨識。',
       'player.play': '播放或暫停', 'player.audible': '播放聲音', 'player.other': '換一個檔案',
       'file.bad': '這個檔案無法播放。請換一個 mp4、webm、mp3、wav 或 m4a 檔。', 'file.none': '請先選一個影片或錄音檔。',
-      'text.ph': '貼上或輸入要翻譯的文字', 'text.clear': '清空', 'text.copy': '複製譯文', 'text.count': '{n} 字元', 'text.empty': '譯文會出現在這裡。',
+      'text.ph': '貼上或輸入要翻譯的文字', 'text.clear': '清空', 'text.copy': '複製譯文', 'text.hush': '停止', 'text.count': '{n} 字元', 'text.empty': '譯文會出現在這裡。',
       'text.flip': '這段文字已經是{to}，所以改翻成{alt}。',
       'n.noSR': '這個瀏覽器沒有語音辨識功能，請改用 Chrome 或 Edge。「文字」翻譯仍然可以使用。',
       'n.noTrack': '這個瀏覽器只能聽預設麥克風。要聽電腦聲音或影音檔，請把 Chrome 更新到 135 以上。',
@@ -1435,7 +1439,7 @@ const ITCore = (() => {
       'h.1.b': '電腦聲音', 'h.1.s': '聽這台電腦正在播放的聲音：線上會議、影片、直播。按「開始聆聽」後選分頁或整個螢幕，並勾選分享音訊。選「整個螢幕」可以聽到所有程式的聲音。',
       'h.2.b': '麥克風', 'h.2.s': '聽現場說話，適合面對面交談或實體會議。開啟「朗讀」後，每句譯文會用對方的語言唸出來；唸的時候暫停收音，唸完再繼續聽。',
       'h.3.b': '影音檔', 'h.3.s': '把影片或錄音檔照正常速度播放一次並產生字幕，完成後可以匯出 .srt 字幕檔。',
-      'h.4.b': '文字', 'h.4.s': '貼上文字就翻譯。貼上中文時會自動改翻成英文。',
+      'h.4.b': '文字', 'h.4.s': '貼上文字就翻譯。貼上中文時會自動改翻成英文。按譯文上的「朗讀」，裝置會把譯文唸出來。',
       'h.5.b': '浮動字幕', 'h.5.s': '把字幕牌變成一個永遠在最上層的小視窗，可以疊在會議或影片上。',
       'h.6.b': '詞庫', 'h.6.s': '公司名、產品名、人名寫進詞庫就不會被亂翻；常聽錯的詞可以設定自動更正。',
       'h.7.b': '資料去哪裡', 'h.7.s': '語音辨識使用 Chrome 的語音服務，聲音會送到 Google。翻譯在「自動」與「只用雲端」時會把文字送到 Google 翻譯；選「只用裝置」則留在這台電腦。逐字稿、紀錄與錄音只存在這個瀏覽器裡，不會上傳。',
@@ -1480,7 +1484,7 @@ const ITCore = (() => {
       'drop.title': 'Drop a video or a recording here', 'drop.pick': 'Choose a file', 'drop.note': '. The file is not uploaded; only its sound goes to speech recognition.',
       'player.play': 'Play or pause', 'player.audible': 'Play sound', 'player.other': 'Choose another file',
       'file.bad': 'This file cannot be played. Try an mp4, webm, mp3, wav or m4a file.', 'file.none': 'Choose a video or a recording first.',
-      'text.ph': 'Paste or type the text to translate', 'text.clear': 'Clear', 'text.copy': 'Copy translation', 'text.count': '{n} characters', 'text.empty': 'The translation appears here.',
+      'text.ph': 'Paste or type the text to translate', 'text.clear': 'Clear', 'text.copy': 'Copy translation', 'text.hush': 'Stop', 'text.count': '{n} characters', 'text.empty': 'The translation appears here.',
       'text.flip': 'This text is already in {to}, so it is translated into {alt}.',
       'n.noSR': 'This browser has no speech recognition. Use Chrome or Edge. Text translation still works.',
       'n.noTrack': 'This browser can only listen to the default microphone. Update Chrome to 135 or later for computer audio and media files.',
@@ -1534,7 +1538,7 @@ const ITCore = (() => {
       'h.1.b': 'Computer audio', 'h.1.s': 'Listens to what this computer is playing: online meetings, videos, live streams. Press Start listening, choose a tab or the whole screen, and tick the box that shares audio. The whole screen carries the sound of every program.',
       'h.2.b': 'Microphone', 'h.2.s': 'Listens to people in the room. Good for a conversation or an in-person meeting. With Speak on, each translated line is read aloud in the other language; listening pauses while it talks and then carries on.',
       'h.3.b': 'Media file', 'h.3.s': 'Plays a video or a recording once at normal speed and captions it. Export an .srt subtitle file when it ends.',
-      'h.4.b': 'Text', 'h.4.s': 'Paste text and it is translated. Pasted Chinese is translated into English.',
+      'h.4.b': 'Text', 'h.4.s': 'Paste text and it is translated. Pasted Chinese is translated into English. Press Speak on the translation and the device reads it aloud.',
       'h.5.b': 'Floating captions', 'h.5.s': 'Turns the caption plate into a small window that stays on top of a meeting or a video.',
       'h.6.b': 'Glossary', 'h.6.s': 'Company, product and personal names in the glossary are never translated. Words that are often misheard can be corrected automatically.',
       'h.7.b': 'Where the data goes', 'h.7.s': 'Speech recognition uses Chrome\'s speech service, so sound goes to Google. With Automatic or Cloud only, text goes to Google Translate; with On-device only it stays on this computer. The transcript, the records and their recordings are stored in this browser only and are never uploaded.',
@@ -1912,11 +1916,21 @@ const ITCore = (() => {
   const voice = { live: new Set(), guard: null, due: 0, back: null, told: '' };
   if (synth) try { synth.getVoices(); } catch (e) { /* the list loads in the background */ }
   const canSpeak = kind => !!synth && kind === 'mic';
-  function primeVoice() {            /* called inside a tap: a phone only lets a page talk after one */
-    if (!synth || !S.speak || voice.live.size) return;
+  function primeVoice() {            /* called inside a tap: Safari only lets a page talk after it has spoken in one */
+    if (!synth || !S.speak || voice.live.size || chromeMajor) return;      /* Chrome needs no unlocking */
     try { synth.resume(); const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); } catch (e) { /* nothing to unlock */ }
   }
+  function noVoice(code, again) {
+    if (!again && voice.told === code) return;
+    voice.told = code;
+    notice(t('n.noVoice', { lang: langName(code) }), { kind: 'warn', key: 'voice', ms: 9000 });
+  }
+  function paintSay() {
+    els.btnTxtSay.hidden = !synth;
+    els.btnTxtSayLabel.textContent = t(voice.live.size ? 'text.hush' : 'speak');
+  }
   function voiceSettled() {
+    paintSay();
     if (voice.live.size) return;
     clearTimeout(voice.guard); voice.guard = null; voice.due = 0;
     clearTimeout(voice.back);
@@ -1927,16 +1941,13 @@ const ITCore = (() => {
       ses.listener.release();
     }, 350);
   }
-  function sayLine(text, code) {
+  function sayLine(text, code, asked) {          /* asked: the user pressed Speak, so a missing voice is reported every time */
     const l = C.lang(code);
     if (!synth || !l || !text) return;
     let all = [];
     try { all = synth.getVoices() || []; } catch (e) { all = []; }
     const v = C.pickVoice(all, l.sr);
-    if (!v && all.length) {          /* the device lists its voices and none speaks this language */
-      if (voice.told !== code) { voice.told = code; notice(t('n.noVoice', { lang: langName(code) }), { kind: 'warn', key: 'voice', ms: 9000 }); }
-      return;
-    }
+    if (!v && all.length) { noVoice(code, asked); return; }      /* the device lists its voices and none speaks this language */
     const parts = C.splitForTranslation(text, 90).map(p => p.text.trim()).filter(Boolean);      /* short pieces: Chrome cuts a long utterance off */
     if (!parts.length) return;
     clearTimeout(voice.back); voice.back = null;
@@ -1947,7 +1958,8 @@ const ITCore = (() => {
       u.lang = v ? String(v.lang).replace(/_/g, '-') : l.sr;
       if (v) u.voice = v;
       const end = () => { if (voice.live.delete(u)) voiceSettled(); };
-      u.onend = end; u.onerror = end;
+      u.onend = end;
+      u.onerror = e => { if (voice.live.has(u) && /unavailable/.test((e && e.error) || '')) noVoice(code, asked); end(); };
       voice.live.add(u);             /* kept until it ends: Chrome drops the events of an utterance nothing refers to */
       chars += part.length;
       try { synth.speak(u); } catch (e) { voice.live.delete(u); }
@@ -2346,7 +2358,7 @@ const ITCore = (() => {
   function paintTextPair(from, to) {
     els.tShieldFrom.textContent = shortCode(from); els.tShieldTo.textContent = shortCode(to);
   }
-  let textRun = 0, textTimer = null;
+  let textRun = 0, textTimer = null, textOutLang = '';
   function textChanged() {
     els.txtCount.textContent = t('text.count', { n: Array.from(els.txtIn.value.replace(/\s/g, '')).length });
     clearTimeout(textTimer);
@@ -2355,6 +2367,7 @@ const ITCore = (() => {
   async function translateText() {
     const run = ++textRun;
     const raw = els.txtIn.value;
+    if (voice.live.size) hushVoice();
     clearNotice('text');
     if (!raw.trim()) { els.txtOut.textContent = ''; paintTextPair(S.textFrom, S.to); return; }
     let from = S.textFrom, to = S.to;
@@ -2374,7 +2387,7 @@ const ITCore = (() => {
     const out = parts.map(p => (p.text.trim() ? null : p.text));
     const paint = () => {
       if (run !== textRun) return;
-      els.txtOut.lang = htmlLang(to); els.txtOut.dir = htmlDir(to);
+      els.txtOut.lang = htmlLang(to); els.txtOut.dir = htmlDir(to); textOutLang = to;
       els.txtOut.textContent = parts.map((p, i) => (out[i] == null ? '…' : out[i]) + p.glue).join('');
     };
     paint();
@@ -2523,7 +2536,7 @@ const ITCore = (() => {
     els.btnGo.disabled = ses.phase === 'stopping' || (!running && src === 'file' && !media.ready);
     els.btnFloatLabel.textContent = t(pip ? 'float.on' : 'float');
     els.btnFloat.setAttribute('aria-pressed', String(!!pip));
-    paintShield(); paintState();
+    paintShield(); paintState(); paintSay();
   }
   function paintEverything() {
     paintWords(document);
@@ -2725,6 +2738,11 @@ const ITCore = (() => {
   els.txtIn.addEventListener('input', textChanged);
   els.btnTxtClear.addEventListener('click', () => { els.txtIn.value = ''; textChanged(); els.txtIn.focus(); });
   els.btnTxtCopy.addEventListener('click', () => { if (els.txtOut.textContent.trim()) copyText(els.txtOut.textContent); });
+  els.btnTxtSay.addEventListener('click', () => {
+    if (voice.live.size) { hushVoice(); return; }
+    const text = els.txtOut.textContent.replace(/…/g, ' ').trim();
+    if (text) sayLine(text, textOutLang, true);
+  });
   wireMedia();
 
   /* ── Go ── */
