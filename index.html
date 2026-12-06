@@ -275,7 +275,7 @@ dialog.sheet::backdrop { background: rgba(10, 11, 12, .62); }
   .tool span { display: none; }
   .tool.named span { display: inline; }      /* Templates keeps its name: an icon alone was not found */
   .tool.named { color: var(--paint); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; }
-  .tools { margin-left: auto; gap: 0; }
+  .tools { margin-left: auto; gap: 0; flex-wrap: wrap; justify-content: flex-end; }
   .tool { padding: 7px 7px; }
   .route { padding: 12px 14px; gap: 10px; }
   .pick select { min-width: 150px; }
