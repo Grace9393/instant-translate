@@ -15,7 +15,7 @@ The whole app is `index.html`. It also runs straight from disk, with no server.
 | Source | Use it for |
 |---|---|
 | Computer audio | an online meeting, a video or a live stream playing on this computer |
-| Microphone | people talking in the room |
+| Microphone | people talking in the room; with **朗讀 / Speak** on, each translated line is read aloud |
 | Media file | a video or a recording, captioned once at normal speed, with `.srt` export |
 | Text | pasted text; pasted Chinese is translated into English |
 
@@ -23,6 +23,14 @@ The caption plate can float above other windows. A glossary keeps company, produ
 names from being translated and corrects words that are often misheard. Seventeen languages
 are available, including Egyptian Arabic (shown right to left); Traditional Chinese is the default
 target.
+
+## Speak the translation
+
+With the Microphone source, **朗讀 / Speak** (next to the start button) reads each translated
+line aloud in the language it was translated into: speak Chinese, the device says it in
+Japanese. Listening pauses while the device talks, so it does not caption its own voice, and
+carries on when it has finished; words spoken over it are not heard. The voice is the device's
+own, so a language is spoken only if the device has a voice for it.
 
 ## Record and keep
 
@@ -55,5 +63,5 @@ yet.
 ## What has been tested
 
 Tested on Chrome 158: media file, text, glossary, export, floating captions, settings, both
-interface languages. Capturing a shared tab or system audio, the microphone, and Edge have not
-been tested yet.
+interface languages. Capturing a shared tab or system audio, the microphone, Speak with a real
+voice, and Edge have not been tested yet.
