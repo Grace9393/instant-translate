@@ -2515,6 +2515,7 @@ const ITCore = (() => {
     ['初次見面，我是 Grace，來自台灣。', 'はじめまして。グレースです。台湾から来ました。', 'Hajimemashite. Gurēsu desu. Taiwan kara kimashita.', '哈吉妹媽西貼。古雷—斯 得斯。台灣 卡啦 ki媽西他。'],
     ['我的關鍵字是「連結」。', '私のキーワードは「つなぐ」です。', 'Watashi no kīwādo wa "tsunagu" desu.', '哇他西 no ki—哇—都 哇 次那古 得斯。'],
     ['我在台灣經營科技社群。', '台湾でテックコミュニティを作っています。', 'Taiwan de tekku komyuniti o tsukutte imasu.', '台灣 得 貼哭 扣謬你踢 歐 次哭・貼 依媽斯。'],
+    ['這個 App 也是我今天做的。', 'このアプリも、今日、私が作りました。', 'Kono apuri mo, kyō, watashi ga tsukurimashita.', '摳no 阿噗哩 摸，kyo—，哇他西 嘎 次哭哩媽西他。'],
     ['我想連結城市與城市、人與人。', '町と町、人と人をつなぎたいです。', 'Machi to machi, hito to hito o tsunagitai desu.', '媽吉 托 媽吉，hi托 托 hi托 歐 次那gi太 得斯。'],
     ['我有多項國際跨產學社群經驗。', '国際的な産学連携コミュニティでの経験がたくさんあります。', 'Kokusaiteki na sangaku renkei komyuniti de no keiken ga takusan arimasu.', '摳哭賽貼ki 那 桑嘎哭 連K— 扣謬你踢 得no K—肯 嘎 他哭桑 阿哩媽斯。'],
     ['我想在日本傳達新竹的故事。', '日本で、新竹の物語を伝えたいです。', 'Nihon de, Shinchiku no monogatari o tsutaetai desu.', '你轟 得，心七哭 no 摸no嘎他哩 歐 次他欸太 得斯。'],
@@ -2532,7 +2533,7 @@ const ITCore = (() => {
   ].map(x => ({ src: x[0], from: 'zh-TW', fixed: { 'ja-JP': { text: x[1], roma: x[2], hint: x[3] } } }));
   const HSINCHU = [
     ['新竹被稱為「風城」。', '新竹は「風の町」と呼ばれています。', 'Shinchiku wa "kaze no machi" to yobarete imasu.', '心七哭 哇 卡賊 no 媽吉 托 優巴雷貼 依媽斯。'],
-    ['全世界使用的晶片，在這裡製造。', '世界で使われるチップが、ここで作られています。', 'Sekai de tsukawareru chippu ga, koko de tsukurarete imasu.', '謝卡依 得 次卡哇雷嚕 七・噗 嘎，摳摳 得 次哭啦雷貼 依媽斯。'],
+    ['全世界使用的晶片，有許多在這裡製造。', '世界で使われるチップの多くが、ここで作られています。', 'Sekai de tsukawareru chippu no ōku ga, koko de tsukurarete imasu.', '謝卡依 得 次卡哇雷嚕 七・噗 no 歐—哭 嘎，摳摳 得 次哭啦雷貼 依媽斯。'],
     ['三百年的歷史與最尖端的科技並存。', '三百年の歴史と、最先端の技術が一緒にあります。', 'Sanbyaku-nen no rekishi to, saisentan no gijutsu ga issho ni arimasu.', '桑比呀哭念 no 雷ki西 托，賽鮮談 no gi啾次 嘎 依・修 你 阿哩媽斯。'],
     ['新竹的米粉和貢丸很好吃，請一定要來嚐嚐。', '新竹のビーフンと肉団子は、とてもおいしいです。ぜひ食べに来てください。', 'Shinchiku no bīfun to nikudango wa, totemo oishii desu. Zehi tabe ni kite kudasai.', '心七哭 no 逼—夫恩 托 你哭當勾 哇，托貼摸 歐依西— 得斯。賊hi 他貝 你 ki貼 哭搭賽。'],
     ['新竹是年輕人很多的城市，我想把青年的聲音帶進城市建設。', '新竹は若い人が多い町です。若者の声を、町づくりに届けたいです。', 'Shinchiku wa wakai hito ga ōi machi desu. Wakamono no koe o, machizukuri ni todoketai desu.', '心七哭 哇 哇卡依 hi托 嘎 歐—依 媽吉 得斯。哇卡摸no no 摳欸 歐，媽吉資哭哩 你 托都K太 得斯。'],
@@ -2540,7 +2541,7 @@ const ITCore = (() => {
   ].map(x => ({ src: x[0], from: 'zh-TW', fixed: { 'ja-JP': { text: x[1], roma: x[2], hint: x[3] } } }));
   const TEMPLATES = [
     { id: 'intro', zh: '1 分鐘自我介紹', en: '1-minute self-introduction', lines: INTRO, note: INTRO_NOTE },
-    { id: 'opening', zh: '有聲書開場（第 1、2、8 句）', en: 'Audiobook opening (lines 1, 2, 8)', lines: [INTRO[0], INTRO[1], INTRO[7]], note: INTRO_NOTE },
+    { id: 'opening', zh: '有聲書開場（第 1、2、9 句）', en: 'Audiobook opening (lines 1, 2, 9)', lines: [INTRO[0], INTRO[1], INTRO[8]], note: INTRO_NOTE },
     { id: 'hsinchu', zh: '新竹議題（勾選要講的）', en: 'Hsinchu topics (tick the ones to say)', lines: HSINCHU, note: INTRO_NOTE },
     { id: 'guests', zh: '現場應對（外賓來了）', en: 'On the spot (guests arriving)', lines: GUESTS, note: INTRO_NOTE },
   ];

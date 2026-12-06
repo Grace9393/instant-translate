@@ -45,8 +45,8 @@ dictate with the keyboard, then press Speak.
 the output language, or press **全部播放 / Play all** for the whole set. Each line has a tick box:
 untick a line and Play skips it, so you can play just the lines you chose (the choice is
 remembered per template); **慢慢唸 / Slowly** reads
-at a slower pace. A Japanese self-introduction is built in (eight lines, about 45 seconds read
-slowly), with a shorter audiobook opening of lines 1, 2 and 8. Its Japanese is said exactly as
+at a slower pace. A Japanese self-introduction is built in (nine lines, about 50 seconds read
+slowly), with a shorter audiobook opening of lines 1, 2 and 9. Its Japanese is said exactly as
 written, with romaji and a Chinese pronunciation guide shown beneath; it has not been checked by a
 native speaker. Two more built-in sets: 新竹議題, six Japanese lines about Hsinchu to pick from, and 現場應對,
 three lines for when guests arrive.
